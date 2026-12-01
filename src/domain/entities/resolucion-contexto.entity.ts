@@ -96,6 +96,17 @@ export class ValidacionResolucionError extends Error {
   }
 }
 
+export const MENSAJE_SUBIDA_ARCHIVO =
+  'No se pudo subir el archivo al almacenamiento. La carta no se registró; intente nuevamente.';
+
+/** Falló el PUT del archivo a la URL firmada: no se intentó registrar nada (F-1). */
+export class SubidaArchivoError extends Error {
+  constructor(readonly causa: unknown) {
+    super(MENSAJE_SUBIDA_ARCHIVO);
+    this.name = 'SubidaArchivoError';
+  }
+}
+
 /**
  * Regla de convivencia con el flujo viejo (EP7, decisión del 27/11/2026): el flujo viejo se oculta
  * si alguna convocatoria del protocolo está gestionada por la etapa Resolución, es decir, si su

@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { defer, Observable, switchMap, throwError } from 'rxjs';
-import { ValidacionResolucionError } from '@domain/entities/resolucion-contexto.entity';
+import { catchError, defer, Observable, switchMap, throwError } from 'rxjs';
+import { SubidaArchivoError, ValidacionResolucionError } from '@domain/entities/resolucion-contexto.entity';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 
 /** Tamaño máximo de la carta: 10 MB (ayuda del cliente; el backend decide). */
@@ -48,6 +48,7 @@ export class SubirCartaFirmadaUseCase {
       return this.port.solicitarSubida(convocatoriaId, convocatoriaProtocoloId).pipe(
         switchMap((subida) =>
           this.port.subirArchivo(subida.uploadUrl, archivo).pipe(
+            catchError((causa: unknown) => throwError(() => new SubidaArchivoError(causa))),
             switchMap(() =>
               this.port.registrarCarta(convocatoriaId, convocatoriaProtocoloId, {
                 claveArchivo: subida.claveArchivo,

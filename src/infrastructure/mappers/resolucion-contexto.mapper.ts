@@ -5,9 +5,11 @@ import {
   EstadoResultado,
   ResultadoPleno,
   ResumenDictamenes,
+  SubidaArchivoError,
   SubidaCarta,
   ValidacionResolucionError,
 } from '@domain/entities/resolucion-contexto.entity';
+import { apiErrorStatus, extractApiErrorMessage } from '@shared/utils/api-error-message.util';
 
 export const MENSAJE_SIN_PERMISO = 'No cuenta con permiso para realizar esta acción.';
 export const MENSAJE_SIN_CONEXION =
@@ -106,19 +108,21 @@ export function mapHistorialCartas(raw: readonly CartaVersion[]): CartaVersion[]
 }
 
 /**
- * Mensaje para el usuario según el error HTTP. 400/404/409 se muestran tal cual (texto del backend);
- * 403 y red tienen mensaje propio. Nunca se inserta HTML: el texto va por interpolación.
+ * Mensaje para el usuario según el error. 400/404/409 muestran el texto del backend; la red y el
+ * fallo de subida al almacenamiento tienen mensaje propio; el resto (500 incluido) es genérico,
+ * nunca el texto interno. Acepta el error que entrega el ErrorInterceptor (`status` y `message`) y
+ * el HttpErrorResponse sin procesar. Un 403 pasado por el interceptor llega sin `status` (la app
+ * ya navega al inicio del rol). Nunca se inserta HTML: el texto va por interpolación.
  */
 export function mensajeDeErrorResolucion(error: unknown): string {
-  if (error instanceof ValidacionResolucionError) return error.message;
-  const e = error as { status?: number; error?: { message?: unknown } } | null;
-  const status = e?.status;
+  if (error instanceof ValidacionResolucionError || error instanceof SubidaArchivoError) {
+    return error.message;
+  }
+  const status = apiErrorStatus(error);
   if (status === 0) return MENSAJE_SIN_CONEXION;
   if (status === 403) return MENSAJE_SIN_PERMISO;
   if (status === 400 || status === 404 || status === 409) {
-    const mensaje = e?.error?.message;
-    if (Array.isArray(mensaje) && mensaje.length > 0) return mensaje.join(' ');
-    if (typeof mensaje === 'string' && mensaje.trim() !== '') return mensaje;
+    return extractApiErrorMessage(error, MENSAJE_INESPERADO);
   }
   return MENSAJE_INESPERADO;
 }

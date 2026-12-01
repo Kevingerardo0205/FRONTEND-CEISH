@@ -5,8 +5,19 @@ import {
   withInterceptorsFromDi,
 } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Router } from '@angular/router';
+import { Observable } from 'rxjs';
 import { JwtInterceptor } from '@infrastructure/interceptors/jwt.interceptor';
 import { TokenStoreAdapter } from '@infrastructure/storage/token-store.adapter';
+import {
+  MENSAJE_INESPERADO,
+  MENSAJE_SIN_CONEXION,
+  mensajeDeErrorResolucion,
+} from '@infrastructure/mappers/resolucion-contexto.mapper';
+import {
+  cuerpoErrorBackend,
+  proveedoresErrorInterceptor,
+} from '@features/resolutions/testing/api-error.testing';
 import { ResolucionContextoAdapter } from './resolucion-contexto.adapter';
 
 const CONV = '11111111-1111-4111-8111-111111111111';
@@ -16,13 +27,17 @@ const URL_S3 = 'https://storage.example.test/bucket/cartas/clave.pdf?X-Amz-Signa
 describe('ResolucionContextoAdapter', () => {
   let adapter: ResolucionContextoAdapter;
   let http: HttpTestingController;
+  let router: jasmine.SpyObj<Router>;
 
   beforeEach(() => {
+    router = jasmine.createSpyObj<Router>('Router', ['navigate', 'navigateByUrl']);
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptorsFromDi()),
         provideHttpClientTesting(),
         { provide: HTTP_INTERCEPTORS, useClass: JwtInterceptor, multi: true },
+        // Los errores se prueban con el interceptor real: es la forma que recibe la pantalla.
+        proveedoresErrorInterceptor(router),
         // El interceptor sí tiene token: el adaptador debe usarlo para la API y no para S3.
         { provide: TokenStoreAdapter, useValue: { getToken: () => 'token-de-prueba' } },
       ],
@@ -107,6 +122,77 @@ describe('ResolucionContextoAdapter', () => {
     adapter.subirArchivo(URL_S3, archivo).subscribe({ error: (e) => (errorStatus = e.status) });
     http.expectOne(URL_S3).flush('', { status: 403, statusText: 'Forbidden' });
     expect(errorStatus).toBe(403);
+    // La URL firmada no pasa por los interceptores: no hay redirección al inicio del rol.
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  describe('mensajes de error con el ErrorInterceptor real y el cuerpo del backend (F-1)', () => {
+    const CARTAS = `/api/resolutions/convocatorias/${CONV}/protocolos/${CP}/cartas`;
+    const INTERNO = 'duplicate key value violates unique constraint "uq_versiones_protocolo_numero"';
+
+    const peticiones: { nombre: string; url: string; llamar: () => Observable<unknown> }[] = [
+      { nombre: 'upload-url', url: `${CARTAS}/upload-url`, llamar: () => adapter.solicitarSubida(CONV, CP) },
+      {
+        nombre: 'registro',
+        url: CARTAS,
+        llamar: () => adapter.registrarCarta(CONV, CP, { claveArchivo: 'cartas/7/v1/x.pdf' }),
+      },
+    ];
+
+    const casos: { status: number; backend: string | string[]; esperado: string }[] = [
+      {
+        status: 400,
+        backend: 'La clave del archivo no corresponde a esta carta firmada.',
+        esperado: 'La clave del archivo no corresponde a esta carta firmada.',
+      },
+      {
+        status: 400,
+        backend: ['Las solicitudes deben enviarse como lista.', 'claveArchivo must be a string'],
+        esperado: 'Las solicitudes deben enviarse como lista.; claveArchivo must be a string',
+      },
+      {
+        status: 404,
+        backend: 'No se encontró el protocolo en esta convocatoria.',
+        esperado: 'No se encontró el protocolo en esta convocatoria.',
+      },
+      {
+        status: 409,
+        backend: 'La reunión de esta convocatoria aún no se ha realizado.',
+        esperado: 'La reunión de esta convocatoria aún no se ha realizado.',
+      },
+      { status: 500, backend: INTERNO, esperado: MENSAJE_INESPERADO },
+    ];
+
+    for (const peticion of peticiones) {
+      for (const caso of casos) {
+        const forma = Array.isArray(caso.backend) ? 'lista' : 'texto';
+        it(`${peticion.nombre}: ${caso.status} (${forma}) → «${caso.esperado}»`, () => {
+          let mensaje = '';
+          peticion.llamar().subscribe({ error: (e: unknown) => (mensaje = mensajeDeErrorResolucion(e)) });
+          http
+            .expectOne(peticion.url)
+            .flush(cuerpoErrorBackend(caso.status, caso.backend), { status: caso.status, statusText: 'Error' });
+          expect(mensaje).toBe(caso.esperado);
+        });
+      }
+
+      it(`${peticion.nombre}: sin conexión (0) → mensaje de conexión`, () => {
+        let mensaje = '';
+        peticion.llamar().subscribe({ error: (e: unknown) => (mensaje = mensajeDeErrorResolucion(e)) });
+        http.expectOne(peticion.url).error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+        expect(mensaje).toBe(MENSAJE_SIN_CONEXION);
+      });
+    }
+
+    it('403: el interceptor lleva al inicio del rol y entrega un error sin código → mensaje genérico', () => {
+      let mensaje = '';
+      adapter.solicitarSubida(CONV, CP).subscribe({ error: (e: unknown) => (mensaje = mensajeDeErrorResolucion(e)) });
+      http
+        .expectOne(`${CARTAS}/upload-url`)
+        .flush(cuerpoErrorBackend(403, 'Forbidden resource'), { status: 403, statusText: 'Forbidden' });
+      expect(router.navigateByUrl).toHaveBeenCalledTimes(1);
+      expect(mensaje).toBe(MENSAJE_INESPERADO);
+    });
   });
 
   it('registrarCarta: POST cartas con claveArchivo y motivo, sin anexoCodigo', () => {

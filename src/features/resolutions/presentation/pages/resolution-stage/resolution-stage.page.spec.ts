@@ -1,7 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { Observable, of, throwError } from 'rxjs';
+import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { Observable, of } from 'rxjs';
 import { signal } from '@angular/core';
+import { ResolucionContextoAdapter } from '@infrastructure/adapters/resolucion-contexto.adapter';
+import { cuerpoErrorBackend, proveedoresErrorInterceptor } from '@features/resolutions/testing/api-error.testing';
 import { ActiveRoleFacade } from '@features/shell/application/active-role.facade';
 import { RoleCode } from '@domain/value-objects/role.vo';
 import { CartaVersion, ConvocatoriaContexto } from '@domain/entities/resolucion-contexto.entity';
@@ -98,6 +102,17 @@ function existe(fixture: ComponentFixture<ResolutionStagePage>, selector: string
   return (fixture.nativeElement as HTMLElement).querySelector(selector) !== null;
 }
 
+/** Entrega un PDF al campo de archivo, como lo haría el navegador tras elegirlo. */
+function elegirArchivo(fixture: ComponentFixture<ResolutionStagePage>): File {
+  const archivo = new File(['%PDF-1.4'], 'carta.pdf', { type: 'application/pdf' });
+  const campo = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="input-archivo"]') as HTMLInputElement;
+  const lista = new DataTransfer();
+  lista.items.add(archivo);
+  campo.files = lista.files;
+  campo.dispatchEvent(new Event('change'));
+  return archivo;
+}
+
 describe('ResolutionStagePage', () => {
   it('lista vacía: muestra el texto fijo, sin acciones ni historial', () => {
     const { fixture, port } = montar(of([]), 'SECRETARIA');
@@ -186,14 +201,6 @@ describe('ResolutionStagePage', () => {
     expect(texto(fixture)).toContain('Convocatoria C-2026-02');
     expect(texto(fixture)).toContain('Sesiones anteriores del pleno');
     expect(texto(fixture)).toContain('Convocatoria C-2025-09');
-  });
-
-  it('un 404 del backend en la carga se muestra tal cual', () => {
-    const { fixture } = montar(
-      throwError(() => ({ status: 404, error: { message: 'Protocolo no encontrado.' } })),
-      'SECRETARIA',
-    );
-    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('Protocolo no encontrado.');
   });
 
   it('SECRETARIA no ve formulario de resultado: ni selector ni botón de guardar resultado', () => {
@@ -315,5 +322,67 @@ describe('ResolutionStagePage', () => {
       'PRESIDENTE',
     );
     expect(texto(fixture)).toContain(TEXTO_LEGACY);
+  });
+});
+
+/** La etapa con el adaptador y el ErrorInterceptor reales: solo se simula la red (F-1). */
+describe('ResolutionStagePage con el ErrorInterceptor real', () => {
+  const CONTEXTO = '/api/resolutions/protocol/7/contexto';
+  const CARTAS = `/api/resolutions/convocatorias/${CONV}/protocolos/${CP}/cartas`;
+
+  let http: HttpTestingController;
+
+  function montarConRed(): ComponentFixture<ResolutionStagePage> {
+    TestBed.configureTestingModule({
+      imports: [ResolutionStagePage],
+      providers: [
+        provideHttpClient(withInterceptorsFromDi()),
+        provideHttpClientTesting(),
+        proveedoresErrorInterceptor(jasmine.createSpyObj<Router>('Router', ['navigate', 'navigateByUrl'])),
+        { provide: IResolucionContextoPort, useClass: ResolucionContextoAdapter },
+        { provide: ActiveRoleFacade, useValue: { activeRole: signal<RoleCode | null>('SECRETARIA').asReadonly() } },
+        {
+          provide: ActivatedRoute,
+          useValue: { parent: { paramMap: of(convertToParamMap({ id: '7' })) }, paramMap: of(convertToParamMap({})) },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(ResolutionStagePage);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  const alerta = (fixture: ComponentFixture<ResolutionStagePage>) =>
+    (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')?.textContent ?? '';
+
+  afterEach(() => http.verify());
+
+  it('un 404 del backend en la carga se muestra tal cual', () => {
+    const fixture = montarConRed();
+    http
+      .expectOne(CONTEXTO)
+      .flush(cuerpoErrorBackend(404, 'Protocolo no encontrado.'), { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+    expect(alerta(fixture)).toContain('Protocolo no encontrado.');
+  });
+
+  it('un 409 al pedir la URL de subida se muestra tal cual', () => {
+    const fixture = montarConRed();
+    http.expectOne(CONTEXTO).flush({
+      data: [convocatoria({ puedeSubirCarta: true, anexoEsperado: 'ANEXO_13', resultado: 'APROBADO_DEFINITIVO' })],
+    });
+    http.expectOne(CARTAS).flush({ data: [] });
+    fixture.detectChanges();
+
+    const pagina = fixture.componentInstance;
+    elegirArchivo(fixture);
+    pagina.subirCarta(pagina.actual()!);
+    http
+      .expectOne(`${CARTAS}/upload-url`)
+      .flush(cuerpoErrorBackend(409, 'La convocatoria fue cancelada.'), { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    expect(alerta(fixture)).toContain('La convocatoria fue cancelada.');
   });
 });

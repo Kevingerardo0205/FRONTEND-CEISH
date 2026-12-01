@@ -1,7 +1,8 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
-import { ValidacionResolucionError } from '@domain/entities/resolucion-contexto.entity';
+import { SubidaArchivoError, ValidacionResolucionError } from '@domain/entities/resolucion-contexto.entity';
 import {
   SubirCartaEntrada,
   SubirCartaFirmadaUseCase,
@@ -144,11 +145,13 @@ describe('SubirCartaFirmadaUseCase', () => {
     expect(port.registrarCarta).not.toHaveBeenCalled();
   });
 
-  it('si el PUT falla no registra la carta', () => {
-    port.subirArchivo.and.returnValue(throwError(() => ({ status: 0 })));
+  it('si el PUT falla no registra la carta y lo marca como fallo de subida, con su causa', () => {
+    const causa = new HttpErrorResponse({ status: 403 });
+    port.subirArchivo.and.returnValue(throwError(() => causa));
     let error: unknown;
     useCase.execute(entrada()).subscribe({ error: (e) => (error = e) });
-    expect(error).toEqual({ status: 0 });
+    expect(error).toEqual(jasmine.any(SubidaArchivoError));
+    expect((error as SubidaArchivoError).causa).toBe(causa);
     expect(port.registrarCarta).not.toHaveBeenCalled();
   });
 
