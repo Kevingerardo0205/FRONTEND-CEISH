@@ -7,11 +7,14 @@ import {
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router } from '@angular/router';
 import { Observable } from 'rxjs';
+import { RegistroCartaError } from '@domain/entities/resolucion-contexto.entity';
 import { JwtInterceptor } from '@infrastructure/interceptors/jwt.interceptor';
 import { TokenStoreAdapter } from '@infrastructure/storage/token-store.adapter';
 import {
   MENSAJE_INESPERADO,
+  MENSAJE_REGISTRO_SIN_CONFIRMAR,
   MENSAJE_SIN_CONEXION,
+  PREFIJO_REGISTRO_FALLIDO,
   mensajeDeErrorResolucion,
 } from '@infrastructure/mappers/resolucion-contexto.mapper';
 import {
@@ -183,6 +186,80 @@ describe('ResolucionContextoAdapter', () => {
         expect(mensaje).toBe(MENSAJE_SIN_CONEXION);
       });
     }
+
+    describe('registro ya con el archivo subido (RegistroCartaError)', () => {
+      const registrar = () => {
+        let mensaje = '';
+        adapter
+          .registrarCarta(CONV, CP, { claveArchivo: 'cartas/7/v1/x.pdf' })
+          .subscribe({ error: (e: unknown) => (mensaje = mensajeDeErrorResolucion(new RegistroCartaError(e))) });
+        return () => mensaje;
+      };
+
+      for (const status of [400, 404, 409]) {
+        it(`${status} con mensaje del backend → «El archivo se subió, pero la carta no se registró: …»`, () => {
+          const mensaje = registrar();
+          http
+            .expectOne(CARTAS)
+            .flush(cuerpoErrorBackend(status, 'Mensaje del backend.'), { status, statusText: 'Error' });
+          expect(mensaje()).toBe(`${PREFIJO_REGISTRO_FALLIDO}Mensaje del backend.`);
+        });
+      }
+
+      for (const status of [500, 503]) {
+        it(`${status} → no afirma que la carta no se registró`, () => {
+          const mensaje = registrar();
+          http
+            .expectOne(CARTAS)
+            .flush(cuerpoErrorBackend(status, INTERNO), { status, statusText: 'Internal Server Error' });
+          expect(mensaje()).toBe(MENSAJE_REGISTRO_SIN_CONFIRMAR);
+          expect(mensaje()).not.toContain('no se registró:');
+          expect(mensaje()).not.toContain(INTERNO);
+        });
+      }
+
+      it('red caída (0) → no afirma que la carta no se registró', () => {
+        const mensaje = registrar();
+        http.expectOne(CARTAS).error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+        expect(mensaje()).toBe(MENSAJE_REGISTRO_SIN_CONFIRMAR);
+        expect(MENSAJE_REGISTRO_SIN_CONFIRMAR).toBe(
+          'No se pudo confirmar el registro de la carta. Recargue para ver el estado actual.',
+        );
+      });
+    });
+
+    describe('400, 404 y 409 sin mensaje en el cuerpo → genérico en español, nunca el texto HTTP', () => {
+      const sinMensaje = [
+        { status: 400, statusText: 'Bad Request' },
+        { status: 404, statusText: 'Not Found' },
+        { status: 409, statusText: 'Conflict' },
+      ];
+      /** En el 409 el ErrorInterceptor ya pone su propio texto en español. */
+      const esperadoSinMensaje = (status: number) =>
+        status === 409
+          ? 'Este trámite ha sido actualizado por otro usuario. Por favor, recargue el expediente.'
+          : MENSAJE_INESPERADO;
+      for (const peticion of peticiones) {
+        for (const { status, statusText } of sinMensaje) {
+          it(`${peticion.nombre}: ${status} con cuerpo vacío y «${statusText}»`, () => {
+            let mensaje = '';
+            peticion.llamar().subscribe({ error: (e: unknown) => (mensaje = mensajeDeErrorResolucion(e)) });
+            http.expectOne(peticion.url).flush(null, { status, statusText });
+            expect(mensaje).toBe(esperadoSinMensaje(status));
+            expect(mensaje).not.toBe(statusText);
+          });
+        }
+      }
+
+      it('registro: 400 sin mensaje con el archivo subido → prefijo y genérico', () => {
+        let mensaje = '';
+        adapter
+          .registrarCarta(CONV, CP, { claveArchivo: 'k' })
+          .subscribe({ error: (e: unknown) => (mensaje = mensajeDeErrorResolucion(new RegistroCartaError(e))) });
+        http.expectOne(CARTAS).flush({}, { status: 400, statusText: 'Bad Request' });
+        expect(mensaje).toBe(`${PREFIJO_REGISTRO_FALLIDO}${MENSAJE_INESPERADO}`);
+      });
+    });
 
     it('403: el interceptor lleva al inicio del rol y entrega un error sin código → mensaje genérico', () => {
       let mensaje = '';

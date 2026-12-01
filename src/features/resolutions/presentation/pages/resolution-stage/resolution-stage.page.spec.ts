@@ -5,6 +5,7 @@ import { ActivatedRoute, ParamMap, Router, convertToParamMap } from '@angular/ro
 import { BehaviorSubject, Observable, Subject, of, throwError } from 'rxjs';
 import { signal } from '@angular/core';
 import { ResolucionContextoAdapter } from '@infrastructure/adapters/resolucion-contexto.adapter';
+import { MENSAJE_REGISTRO_SIN_CONFIRMAR } from '@infrastructure/mappers/resolucion-contexto.mapper';
 import { cuerpoErrorBackend, proveedoresErrorInterceptor } from '@features/resolutions/testing/api-error.testing';
 import { ActiveRoleFacade } from '@features/shell/application/active-role.facade';
 import { RoleCode } from '@domain/value-objects/role.vo';
@@ -632,7 +633,8 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
       elegirArchivo(fixture);
       fixture.componentInstance.motivoReemplazo.setValue('Firma nueva');
       enviar(fixture);
-      expect(alerta(fixture)).toContain('El archivo se subió, pero la carta no se registró: ');
+      expect(alerta(fixture)).toContain(MENSAJE_REGISTRO_SIN_CONFIRMAR);
+      expect(alerta(fixture)).not.toContain('no se registró:');
       expect(alerta(fixture)).not.toContain('texto interno');
       expect(port.obtenerContexto).toHaveBeenCalledTimes(2);
       expect(buscar<HTMLTextAreaElement>(fixture, 'textarea')!.value).toBe('Firma nueva');

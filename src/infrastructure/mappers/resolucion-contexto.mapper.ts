@@ -118,6 +118,18 @@ export function mapOpcionesSolicitud(raw: OpcionesSolicitud): OpcionesSolicitud 
 
 export const PREFIJO_REGISTRO_FALLIDO = 'El archivo se subió, pero la carta no se registró: ';
 
+export const MENSAJE_REGISTRO_SIN_CONFIRMAR =
+  'No se pudo confirmar el registro de la carta. Recargue para ver el estado actual.';
+
+/** Textos HTTP en inglés que el ErrorInterceptor usa cuando el cuerpo no trae mensaje. */
+const TEXTOS_HTTP_SIN_MENSAJE = new Set(['', 'bad request', 'not found', 'conflict']);
+
+/** Mensaje del backend para 400/404/409; si no hay (o es el texto HTTP en inglés), uno genérico. */
+function mensajeDelBackend(error: unknown): string {
+  const mensaje = extractApiErrorMessage(error, MENSAJE_INESPERADO);
+  return TEXTOS_HTTP_SIN_MENSAJE.has(mensaje.trim().toLowerCase()) ? MENSAJE_INESPERADO : mensaje;
+}
+
 /**
  * Mensaje para el usuario según el error. 400/404/409 muestran el texto del backend; la red y el
  * fallo de subida al almacenamiento tienen mensaje propio; el resto (500 incluido) es genérico,
@@ -130,13 +142,18 @@ export function mensajeDeErrorResolucion(error: unknown): string {
     return error.message;
   }
   if (error instanceof RegistroCartaError) {
-    return `${PREFIJO_REGISTRO_FALLIDO}${mensajeDeErrorResolucion(error.causa)}`;
+    const estado = apiErrorStatus(error.causa);
+    if (estado === 400 || estado === 404 || estado === 409) {
+      return `${PREFIJO_REGISTRO_FALLIDO}${mensajeDelBackend(error.causa)}`;
+    }
+    // Sin respuesta (0), 5xx o desconocido: no se puede afirmar que la carta no se registró.
+    return estado === 403 ? MENSAJE_SIN_PERMISO : MENSAJE_REGISTRO_SIN_CONFIRMAR;
   }
   const status = apiErrorStatus(error);
   if (status === 0) return MENSAJE_SIN_CONEXION;
   if (status === 403) return MENSAJE_SIN_PERMISO;
   if (status === 400 || status === 404 || status === 409) {
-    return extractApiErrorMessage(error, MENSAJE_INESPERADO);
+    return mensajeDelBackend(error);
   }
   return MENSAJE_INESPERADO;
 }

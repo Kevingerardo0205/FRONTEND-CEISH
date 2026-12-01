@@ -3,6 +3,7 @@ import {
   ConvocatoriaApi,
   MENSAJE_INESPERADO,
   MENSAJE_SIN_PERMISO,
+  MENSAJE_REGISTRO_SIN_CONFIRMAR,
   PREFIJO_REGISTRO_FALLIDO,
   desenvolver,
   mapConvocatoriasContexto,
@@ -139,7 +140,7 @@ describe('mensajeDeErrorResolucion', () => {
     }
   });
 
-  it('un fallo del registro antepone que el archivo se subió y conserva el mensaje de la causa', () => {
+  it('un fallo del registro con 409 antepone que el archivo se subió; con 500 no afirma nada', () => {
     expect(
       mensajeDeErrorResolucion(
         new RegistroCartaError(crudo(409, cuerpoErrorBackend(409, 'La convocatoria fue cancelada.'))),
@@ -147,7 +148,7 @@ describe('mensajeDeErrorResolucion', () => {
     ).toBe(`${PREFIJO_REGISTRO_FALLIDO}La convocatoria fue cancelada.`);
     expect(
       mensajeDeErrorResolucion(new RegistroCartaError(crudo(500, cuerpoErrorBackend(500, 'stack interno')))),
-    ).toBe(`${PREFIJO_REGISTRO_FALLIDO}${MENSAJE_INESPERADO}`);
+    ).toBe(MENSAJE_REGISTRO_SIN_CONFIRMAR);
     expect(PREFIJO_REGISTRO_FALLIDO).toBe('El archivo se subió, pero la carta no se registró: ');
   });
 
