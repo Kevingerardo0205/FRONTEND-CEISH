@@ -3,6 +3,7 @@ import {
   ConvocatoriaApi,
   MENSAJE_INESPERADO,
   MENSAJE_SIN_PERMISO,
+  PREFIJO_REGISTRO_FALLIDO,
   desenvolver,
   mapConvocatoriasContexto,
   mensajeDeErrorResolucion,
@@ -10,6 +11,7 @@ import {
 import {
   EstadoResultado,
   MENSAJE_SUBIDA_ARCHIVO,
+  RegistroCartaError,
   SubidaArchivoError,
   ValidacionResolucionError,
 } from '@domain/entities/resolucion-contexto.entity';
@@ -135,6 +137,18 @@ describe('mensajeDeErrorResolucion', () => {
         MENSAJE_SUBIDA_ARCHIVO,
       );
     }
+  });
+
+  it('un fallo del registro antepone que el archivo se subió y conserva el mensaje de la causa', () => {
+    expect(
+      mensajeDeErrorResolucion(
+        new RegistroCartaError(crudo(409, cuerpoErrorBackend(409, 'La convocatoria fue cancelada.'))),
+      ),
+    ).toBe(`${PREFIJO_REGISTRO_FALLIDO}La convocatoria fue cancelada.`);
+    expect(
+      mensajeDeErrorResolucion(new RegistroCartaError(crudo(500, cuerpoErrorBackend(500, 'stack interno')))),
+    ).toBe(`${PREFIJO_REGISTRO_FALLIDO}${MENSAJE_INESPERADO}`);
+    expect(PREFIJO_REGISTRO_FALLIDO).toBe('El archivo se subió, pero la carta no se registró: ');
   });
 
   it('un error de validación de ayuda muestra su propio mensaje', () => {

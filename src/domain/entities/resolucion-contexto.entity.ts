@@ -79,10 +79,58 @@ export interface SubidaCarta {
   numeroVersion: number;
 }
 
+/** Solicitud de documento de la carta «aprobado con condición» (backend spec-003 RF-14.3). */
+export type TipoSolicitud = 'CORREGIR' | 'AGREGAR';
+
+/** Una marca de la Secretaría: el par (tipo, id). El id de cada tipo es de una tabla distinta. */
+export interface MarcaSolicitud {
+  tipo: TipoSolicitud;
+  id: number;
+}
+
+/**
+ * Forma en que viaja una solicitud: CORREGIR lleva el requisito de la versión evaluada y AGREGAR el
+ * tipo de documento del catálogo. La otra clave se omite (el backend rechaza también `null`).
+ */
+export type SolicitudRequisito =
+  | { tipo: 'CORREGIR'; requisitoId: number }
+  | { tipo: 'AGREGAR'; tipoDocumentoId: number };
+
+export function solicitudDeMarca({ tipo, id }: MarcaSolicitud): SolicitudRequisito {
+  return tipo === 'CORREGIR' ? { tipo, requisitoId: id } : { tipo, tipoDocumentoId: id };
+}
+
+/** Opción de GET …/cartas/solicitudes-opciones. */
+export interface OpcionSolicitud {
+  id: number;
+  codigo: string;
+  nombre: string;
+}
+
+export interface OpcionesSolicitud {
+  /** Requisitos de la versión evaluada. */
+  corregir: OpcionSolicitud[];
+  /** Documentos del catálogo que la versión no tiene. */
+  agregar: OpcionSolicitud[];
+}
+
+/** Solo la carta «aprobado con condición» lleva solicitudes. */
+export function exigeSolicitudes(resultado: ResultadoPleno | null): boolean {
+  return resultado === 'APROBADO_CON_CONDICION';
+}
+
+/**
+ * Mínimo de solicitudes de una carta «aprobado con condición». PROVISIONAL: pendiente de confirmar
+ * con la Secretaría (backend spec-003 `spec.md:762` y `:791`). Es ayuda: la decisión es del backend.
+ */
+export const MINIMO_SOLICITUDES_CONDICION = 1;
+
 /** Cuerpo de POST …/cartas. El anexo lo deriva el backend: el cliente no lo envía. */
 export interface RegistrarCartaBody {
   claveArchivo: string;
   motivoReemplazo?: string;
+  /** Solo con resultado «aprobado con condición». */
+  solicitudes?: SolicitudRequisito[];
 }
 
 /**
@@ -104,6 +152,14 @@ export class SubidaArchivoError extends Error {
   constructor(readonly causa: unknown) {
     super(MENSAJE_SUBIDA_ARCHIVO);
     this.name = 'SubidaArchivoError';
+  }
+}
+
+/** El PDF ya se subió pero POST …/cartas falló: el archivo queda sin registrar (F-1). */
+export class RegistroCartaError extends Error {
+  constructor(readonly causa: unknown) {
+    super('El archivo se subió, pero la carta no se registró.');
+    this.name = 'RegistroCartaError';
   }
 }
 

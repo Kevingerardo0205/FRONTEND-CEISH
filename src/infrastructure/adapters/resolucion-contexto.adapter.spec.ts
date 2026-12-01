@@ -212,6 +212,39 @@ describe('ResolucionContextoAdapter', () => {
     req.flush({ data: {} });
   });
 
+  it('obtenerOpcionesSolicitud: GET solicitudes-opciones, desenvuelve data y conserva los dos grupos', () => {
+    let recibido: unknown;
+    adapter.obtenerOpcionesSolicitud(CONV, CP).subscribe((v) => (recibido = v));
+    const req = http.expectOne(
+      `/api/resolutions/convocatorias/${CONV}/protocolos/${CP}/cartas/solicitudes-opciones`,
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      data: {
+        corregir: [{ id: 11, codigo: '', nombre: 'Protocolo de investigación' }],
+        agregar: [{ id: 11, codigo: 'REQ_11', nombre: 'Carta de interés' }],
+        excluidos: [{ codigo: 'ANEXO_15', motivo: 'ANEXO_CARTA' }],
+      },
+      statusCode: 200,
+      message: 'Success',
+    });
+    expect(recibido).toEqual({
+      corregir: [{ id: 11, codigo: '', nombre: 'Protocolo de investigación' }],
+      agregar: [{ id: 11, codigo: 'REQ_11', nombre: 'Carta de interés' }],
+    });
+  });
+
+  it('registrarCarta: con solicitudes las envía tal cual', () => {
+    const cuerpo = {
+      claveArchivo: 'cartas/7/v1/x.pdf',
+      solicitudes: [{ tipo: 'CORREGIR' as const, requisitoId: 11 }],
+    };
+    adapter.registrarCarta(CONV, CP, cuerpo).subscribe();
+    const req = http.expectOne(`/api/resolutions/convocatorias/${CONV}/protocolos/${CP}/cartas`);
+    expect(req.request.body).toEqual(cuerpo);
+    req.flush({ data: {} });
+  });
+
   it('listarCartas: GET cartas y devuelve el historial', () => {
     let recibido: unknown[] = [];
     adapter.listarCartas(CONV, CP).subscribe((v) => (recibido = v));

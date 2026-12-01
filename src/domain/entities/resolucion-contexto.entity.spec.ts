@@ -1,4 +1,10 @@
-import { ConvocatoriaContexto, EstadoResultado, gestionadoPorFlujoNuevo } from './resolucion-contexto.entity';
+import {
+  ConvocatoriaContexto,
+  EstadoResultado,
+  exigeSolicitudes,
+  gestionadoPorFlujoNuevo,
+  solicitudDeMarca,
+} from './resolucion-contexto.entity';
 
 function convocatoriaEn(estadoResultado: EstadoResultado): ConvocatoriaContexto {
   return {
@@ -40,5 +46,24 @@ describe('gestionadoPorFlujoNuevo (regla de convivencia con el flujo viejo, EP7)
     expect(
       gestionadoPorFlujoNuevo([convocatoriaEn('RESUELTO_LEGACY'), convocatoriaEn('CALCULADO')]),
     ).toBeTrue();
+  });
+});
+
+describe('solicitudes de la carta «aprobado con condición» (F-1)', () => {
+  it('CORREGIR viaja solo con requisitoId', () => {
+    expect(solicitudDeMarca({ tipo: 'CORREGIR', id: 11 })).toEqual({ tipo: 'CORREGIR', requisitoId: 11 });
+    expect(Object.keys(solicitudDeMarca({ tipo: 'CORREGIR', id: 11 }))).toEqual(['tipo', 'requisitoId']);
+  });
+
+  it('AGREGAR viaja solo con tipoDocumentoId', () => {
+    expect(solicitudDeMarca({ tipo: 'AGREGAR', id: 11 })).toEqual({ tipo: 'AGREGAR', tipoDocumentoId: 11 });
+    expect(Object.keys(solicitudDeMarca({ tipo: 'AGREGAR', id: 11 }))).toEqual(['tipo', 'tipoDocumentoId']);
+  });
+
+  it('solo «aprobado con condición» exige solicitudes', () => {
+    expect(exigeSolicitudes('APROBADO_CON_CONDICION')).toBeTrue();
+    expect(exigeSolicitudes('APROBADO_DEFINITIVO')).toBeFalse();
+    expect(exigeSolicitudes('NO_APROBADO')).toBeFalse();
+    expect(exigeSolicitudes(null)).toBeFalse();
   });
 });

@@ -1,14 +1,20 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { Observable, of } from 'rxjs';
+import { ActivatedRoute, ParamMap, Router, convertToParamMap } from '@angular/router';
+import { BehaviorSubject, Observable, Subject, of, throwError } from 'rxjs';
 import { signal } from '@angular/core';
 import { ResolucionContextoAdapter } from '@infrastructure/adapters/resolucion-contexto.adapter';
 import { cuerpoErrorBackend, proveedoresErrorInterceptor } from '@features/resolutions/testing/api-error.testing';
 import { ActiveRoleFacade } from '@features/shell/application/active-role.facade';
 import { RoleCode } from '@domain/value-objects/role.vo';
-import { CartaVersion, ConvocatoriaContexto } from '@domain/entities/resolucion-contexto.entity';
+import {
+  CartaVersion,
+  ConvocatoriaContexto,
+  MENSAJE_SUBIDA_ARCHIVO,
+  OpcionesSolicitud,
+} from '@domain/entities/resolucion-contexto.entity';
+import { MENSAJE_SOLICITUDES_MINIMAS } from '../../../application/subir-carta-firmada.use-case';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import {
   AVISO_INMUTABLE,
@@ -16,8 +22,11 @@ import {
   SIN_SESION_PLENO,
   TEXTO_LEGACY,
   TEXTO_LEGACY_INVESTIGADOR,
+  TEXTO_CONFIRMACION,
+  TEXTO_ERROR_OPCIONES,
   TEXTO_NO_SUBIDA,
   TEXTO_PENDIENTE,
+  TEXTO_REEMPLAZO_NO_DISPONIBLE,
   TEXTO_RESOLVIENDO,
   TEXTO_REUNION_FUTURA,
 } from './resolution-stage.page';
@@ -59,10 +68,24 @@ const versionHistorial: CartaVersion = {
   subidoEn: '2026-11-21T10:00:00.000Z',
 };
 
+/** El mismo id en los dos grupos: vienen de tablas distintas y no deben confundirse. */
+const OPCIONES: OpcionesSolicitud = {
+  corregir: [{ id: 11, codigo: 'ZZ_A', nombre: 'Protocolo de investigación' }],
+  agregar: [{ id: 11, codigo: 'REQ_11', nombre: 'Carta de interés' }],
+};
+
+interface AjustesMontaje {
+  /** Parámetros de la ruta; por defecto, el protocolo 7. */
+  parametros$?: Observable<ParamMap>;
+  /** Para fijar respuestas del puerto antes de crear la pantalla. */
+  preparar?: (port: jasmine.SpyObj<IResolucionContextoPort>) => void;
+}
+
 /** Monta la etapa con un contexto (o un error) y un rol activo. Una llamada por prueba. */
 function montar(
   contexto$: Observable<ConvocatoriaContexto[]>,
   rolActivo: RoleCode,
+  ajustes: AjustesMontaje = {},
 ): { fixture: ComponentFixture<ResolutionStagePage>; port: jasmine.SpyObj<IResolucionContextoPort> } {
   const port = jasmine.createSpyObj<IResolucionContextoPort>('IResolucionContextoPort', [
     'obtenerContexto',
@@ -71,9 +94,17 @@ function montar(
     'solicitarSubida',
     'subirArchivo',
     'registrarCarta',
+    'obtenerOpcionesSolicitud',
   ]);
   port.obtenerContexto.and.returnValue(contexto$);
   port.listarCartas.and.returnValue(of([versionHistorial]));
+  port.obtenerOpcionesSolicitud.and.returnValue(of(OPCIONES));
+  port.solicitarSubida.and.returnValue(
+    of({ uploadUrl: 'https://s3/x', claveArchivo: 'cartas/7/v1/x.pdf', anexoCodigo: 'ANEXO_15', numeroVersion: 1 }),
+  );
+  port.subirArchivo.and.returnValue(of(undefined));
+  port.registrarCarta.and.returnValue(of(undefined));
+  ajustes.preparar?.(port);
 
   TestBed.configureTestingModule({
     imports: [ResolutionStagePage],
@@ -83,7 +114,7 @@ function montar(
       {
         provide: ActivatedRoute,
         useValue: {
-          parent: { paramMap: of(convertToParamMap({ id: '7' })) },
+          parent: { paramMap: ajustes.parametros$ ?? of(convertToParamMap({ id: '7' })) },
           paramMap: of(convertToParamMap({})),
         },
       },
@@ -381,8 +412,324 @@ describe('ResolutionStagePage con el ErrorInterceptor real', () => {
     http
       .expectOne(`${CARTAS}/upload-url`)
       .flush(cuerpoErrorBackend(409, 'La convocatoria fue cancelada.'), { status: 409, statusText: 'Conflict' });
+    // Ante un 409 la etapa vuelve a leer el contexto y el historial.
+    http.expectOne(CONTEXTO).flush({
+      data: [convocatoria({ puedeSubirCarta: true, anexoEsperado: 'ANEXO_13', resultado: 'APROBADO_DEFINITIVO' })],
+    });
+    http.expectOne(CARTAS).flush({ data: [] });
     fixture.detectChanges();
 
     expect(alerta(fixture)).toContain('La convocatoria fue cancelada.');
+  });
+});
+
+describe('ResolutionStagePage solicitudes de la carta «aprobado con condición» (F-1)', () => {
+  type Fixture = ComponentFixture<ResolutionStagePage>;
+  const OTRA_CP = '33333333-3333-4333-8333-333333333333';
+
+  const condicion = (overrides: Partial<ConvocatoriaContexto> = {}) =>
+    convocatoria({
+      fechaReunion: REUNION_PASADA,
+      puedeSubirCarta: true,
+      estadoResultado: 'CALCULADO',
+      resultado: 'APROBADO_CON_CONDICION',
+      anexoEsperado: 'ANEXO_15',
+      ...overrides,
+    });
+  const carta = {
+    numeroVersion: 1,
+    anexoCodigo: 'ANEXO_13' as const,
+    subidoEn: '2026-11-21T10:00:00.000Z',
+    claveArchivo: 'k',
+  };
+  /** Error con la forma que entrega el ErrorInterceptor. */
+  const errorApi = (status: number, message: string) =>
+    throwError(() => Object.assign(new Error(message), { status }));
+
+  const buscar = <T extends Element = HTMLElement>(fixture: Fixture, selector: string) =>
+    (fixture.nativeElement as HTMLElement).querySelector(selector) as T | null;
+  const casilla = (fixture: Fixture, grupo: 'CORREGIR' | 'AGREGAR') =>
+    buscar<HTMLInputElement>(fixture, `[data-grupo="${grupo}"] input[value="11"]`)!;
+  const dialogo = (fixture: Fixture) => buscar(fixture, '[role="dialog"]');
+  const alerta = (fixture: Fixture) => buscar(fixture, 'article > [role="alert"]')?.textContent ?? '';
+
+  function pulsar(fixture: Fixture, selector: string): void {
+    buscar(fixture, selector)!.click();
+    fixture.detectChanges();
+  }
+  const enviar = (fixture: Fixture) => pulsar(fixture, 'form button[type="submit"]');
+  const confirmar = (fixture: Fixture) => pulsar(fixture, '[role="dialog"] .dialog__button--primary');
+  function marcarAmbas(fixture: Fixture): void {
+    casilla(fixture, 'CORREGIR').click();
+    fixture.detectChanges();
+    casilla(fixture, 'AGREGAR').click();
+    fixture.detectChanges();
+  }
+  /** El contexto del protocolo 7 y el de cualquier otro difieren en la convocatoria-protocolo. */
+  const contextoPorProtocolo = (port: jasmine.SpyObj<IResolucionContextoPort>) =>
+    port.obtenerContexto.and.callFake((id: string) =>
+      of([condicion(id === '7' ? {} : { convocatoriaProtocoloId: OTRA_CP })]),
+    );
+
+  it('pide las opciones y muestra los dos grupos', () => {
+    const { fixture, port } = montar(of([condicion()]), 'SECRETARIA');
+    expect(port.obtenerOpcionesSolicitud).toHaveBeenCalledOnceWith(CONV, CP);
+    expect(buscar(fixture, '[data-grupo="CORREGIR"]')!.textContent).toContain('Protocolo de investigación');
+    expect(buscar(fixture, '[data-grupo="AGREGAR"]')!.textContent).toContain('Carta de interés');
+  });
+
+  it('sin solicitudes marcadas avisa, no abre la confirmación y no llama a nada', () => {
+    const { fixture, port } = montar(of([condicion()]), 'SECRETARIA');
+    elegirArchivo(fixture);
+    enviar(fixture);
+    expect(alerta(fixture)).toContain(MENSAJE_SOLICITUDES_MINIMAS);
+    expect(dialogo(fixture)).toBeNull();
+    expect(port.solicitarSubida).not.toHaveBeenCalled();
+  });
+
+  it('confirma con el resumen de lo elegido antes de subir y registra cada id en su clave', () => {
+    const { fixture, port } = montar(of([condicion()]), 'SECRETARIA');
+    elegirArchivo(fixture);
+    marcarAmbas(fixture);
+    enviar(fixture);
+
+    const resumen = buscar(fixture, '[data-testid="resumen-solicitudes"]')!.textContent ?? '';
+    expect(resumen).toContain('Corregir');
+    expect(resumen).toContain('Protocolo de investigación');
+    expect(resumen).toContain('Agregar');
+    expect(resumen).toContain('Carta de interés');
+    expect(dialogo(fixture)!.textContent).toContain('carta.pdf');
+    expect(dialogo(fixture)!.textContent).toContain(TEXTO_CONFIRMACION);
+    expect(port.solicitarSubida).not.toHaveBeenCalled();
+
+    confirmar(fixture);
+
+    expect(port.registrarCarta).toHaveBeenCalledOnceWith(CONV, CP, {
+      claveArchivo: 'cartas/7/v1/x.pdf',
+      solicitudes: [
+        { tipo: 'CORREGIR', requisitoId: 11 },
+        { tipo: 'AGREGAR', tipoDocumentoId: 11 },
+      ],
+    });
+    expect(dialogo(fixture)).toBeNull();
+    expect(texto(fixture)).toContain('La carta se registró correctamente.');
+    expect(fixture.componentInstance.seleccion()).toEqual([]);
+  });
+
+  it('el resumen solo lista lo marcado', () => {
+    const { fixture } = montar(of([condicion()]), 'SECRETARIA');
+    elegirArchivo(fixture);
+    casilla(fixture, 'AGREGAR').click();
+    fixture.detectChanges();
+    enviar(fixture);
+    const resumen = buscar(fixture, '[data-testid="resumen-solicitudes"]')!.textContent ?? '';
+    expect(resumen).toContain('Carta de interés');
+    expect(resumen).not.toContain('Corregir');
+    expect(resumen).not.toContain('Protocolo de investigación');
+  });
+
+  it('cancelar la confirmación no sube nada y conserva la selección', () => {
+    const { fixture, port } = montar(of([condicion()]), 'SECRETARIA');
+    elegirArchivo(fixture);
+    marcarAmbas(fixture);
+    enviar(fixture);
+    pulsar(fixture, '[role="dialog"] .dialog__button');
+    expect(dialogo(fixture)).toBeNull();
+    expect(port.solicitarSubida).not.toHaveBeenCalled();
+    expect(casilla(fixture, 'CORREGIR').checked).toBeTrue();
+
+    enviar(fixture);
+    expect(dialogo(fixture)).not.toBeNull();
+  });
+
+  it('otro resultado: sin casillas, sin pedir opciones, sin confirmación y sin la clave solicitudes', () => {
+    const { fixture, port } = montar(
+      of([condicion({ resultado: 'APROBADO_DEFINITIVO', anexoEsperado: 'ANEXO_13' })]),
+      'SECRETARIA',
+    );
+    expect(buscar(fixture, '[data-testid="solicitudes"]')).toBeNull();
+    expect(port.obtenerOpcionesSolicitud).not.toHaveBeenCalled();
+    elegirArchivo(fixture);
+    enviar(fixture);
+    expect(dialogo(fixture)).toBeNull();
+    expect(port.registrarCarta).toHaveBeenCalledOnceWith(CONV, CP, { claveArchivo: 'cartas/7/v1/x.pdf' });
+  });
+
+  it('reemplazo con «aprobado con condición»: aviso, sin formulario y sin pedir opciones', () => {
+    const { fixture, port } = montar(
+      of([condicion({ estadoResultado: 'CONGELADO', cartaVigente: { ...carta, anexoCodigo: 'ANEXO_15' } })]),
+      'SECRETARIA',
+    );
+    expect(buscar(fixture, '[data-testid="reemplazo-no-disponible"]')!.textContent).toContain(
+      TEXTO_REEMPLAZO_NO_DISPONIBLE,
+    );
+    expect(TEXTO_REEMPLAZO_NO_DISPONIBLE).toBe('El reemplazo de esta carta aún no está disponible.');
+    expect(buscar(fixture, 'form')).toBeNull();
+    expect(port.obtenerOpcionesSolicitud).not.toHaveBeenCalled();
+    expect(buscar(fixture, '[data-testid="carta-vigente"]')).not.toBeNull();
+  });
+
+  it('reemplazo con otro resultado: el formulario sigue disponible', () => {
+    const { fixture } = montar(
+      of([condicion({ resultado: 'NO_APROBADO', anexoEsperado: 'ANEXO_16', cartaVigente: carta })]),
+      'SECRETARIA',
+    );
+    expect(buscar(fixture, 'form')).not.toBeNull();
+    expect(buscar(fixture, '[data-testid="reemplazo-no-disponible"]')).toBeNull();
+  });
+
+  it('PRESIDENTE no ve casillas ni el aviso de reemplazo y no pide opciones', () => {
+    const { fixture, port } = montar(of([condicion({ cartaVigente: carta })]), 'PRESIDENTE');
+    expect(buscar(fixture, '[data-testid="reemplazo-no-disponible"]')).toBeNull();
+    expect(buscar(fixture, '[data-testid="solicitudes"]')).toBeNull();
+    expect(port.obtenerOpcionesSolicitud).not.toHaveBeenCalled();
+  });
+
+  it('fallo del registro (409): conserva todo, recarga sin desmontar y el reintento repite los tres pasos', () => {
+    const recarga$ = new Subject<ConvocatoriaContexto[]>();
+    const { fixture, port } = montar(of([]), 'SECRETARIA', {
+      preparar: (p) => {
+        p.obtenerContexto.and.returnValues(of([condicion()]), recarga$, of([condicion()]));
+        p.registrarCarta.and.returnValues(errorApi(409, 'La convocatoria fue cancelada.'), of(undefined));
+      },
+    });
+    elegirArchivo(fixture);
+    marcarAmbas(fixture);
+    const formulario = buscar(fixture, 'form');
+    const campo = buscar<HTMLInputElement>(fixture, '[data-testid="input-archivo"]')!;
+    enviar(fixture);
+    confirmar(fixture);
+
+    expect(alerta(fixture)).toContain(
+      'El archivo se subió, pero la carta no se registró: La convocatoria fue cancelada.',
+    );
+    expect(port.obtenerContexto).toHaveBeenCalledTimes(2);
+    // Con la recarga en curso y al terminar, el formulario es el mismo nodo del DOM.
+    expect(buscar(fixture, 'form')).toBe(formulario);
+    recarga$.next([condicion()]);
+    fixture.detectChanges();
+    expect(buscar(fixture, 'form')).toBe(formulario);
+    expect(campo.files?.length).toBe(1);
+    expect(casilla(fixture, 'CORREGIR').checked).toBeTrue();
+    expect(casilla(fixture, 'AGREGAR').checked).toBeTrue();
+    expect(alerta(fixture)).toContain('La convocatoria fue cancelada.');
+    expect(port.obtenerOpcionesSolicitud).toHaveBeenCalledTimes(1);
+
+    enviar(fixture);
+    confirmar(fixture);
+    expect(port.solicitarSubida).toHaveBeenCalledTimes(2);
+    expect(port.subirArchivo).toHaveBeenCalledTimes(2);
+    expect(port.registrarCarta).toHaveBeenCalledTimes(2);
+    expect(texto(fixture)).toContain('La carta se registró correctamente.');
+  });
+
+  for (const status of [0, 500]) {
+    it(`fallo del registro (${status}): recarga el contexto y conserva el motivo del reemplazo`, () => {
+      const vigente = condicion({ resultado: 'NO_APROBADO', anexoEsperado: 'ANEXO_16', cartaVigente: carta });
+      const { fixture, port } = montar(of([vigente]), 'SECRETARIA', {
+        preparar: (p) => p.registrarCarta.and.returnValue(errorApi(status, 'texto interno')),
+      });
+      elegirArchivo(fixture);
+      fixture.componentInstance.motivoReemplazo.setValue('Firma nueva');
+      enviar(fixture);
+      expect(alerta(fixture)).toContain('El archivo se subió, pero la carta no se registró: ');
+      expect(alerta(fixture)).not.toContain('texto interno');
+      expect(port.obtenerContexto).toHaveBeenCalledTimes(2);
+      expect(buscar<HTMLTextAreaElement>(fixture, 'textarea')!.value).toBe('Firma nueva');
+    });
+  }
+
+  it('fallo del registro (400): muestra el mensaje y no recarga', () => {
+    const { fixture, port } = montar(of([condicion({ resultado: 'NO_APROBADO' })]), 'SECRETARIA', {
+      preparar: (p) => p.registrarCarta.and.returnValue(errorApi(400, 'El archivo debe ser un PDF.')),
+    });
+    elegirArchivo(fixture);
+    enviar(fixture);
+    expect(alerta(fixture)).toContain('El archivo debe ser un PDF.');
+    expect(port.obtenerContexto).toHaveBeenCalledTimes(1);
+  });
+
+  it('si la recarga falla conserva el formulario y el aviso del fallo original', () => {
+    const { fixture } = montar(of([]), 'SECRETARIA', {
+      preparar: (p) => {
+        p.obtenerContexto.and.returnValues(of([condicion({ resultado: 'NO_APROBADO' })]), errorApi(0, 'x'));
+        p.registrarCarta.and.returnValue(errorApi(409, 'La convocatoria fue cancelada.'));
+      },
+    });
+    elegirArchivo(fixture);
+    enviar(fixture);
+    expect(buscar(fixture, 'form')).not.toBeNull();
+    expect(alerta(fixture)).toContain('La convocatoria fue cancelada.');
+  });
+
+  it('fallo del PUT: mensaje de subida, no dice que el archivo se subió y no registra', () => {
+    const { fixture, port } = montar(of([condicion()]), 'SECRETARIA', {
+      preparar: (p) => p.subirArchivo.and.returnValue(throwError(() => new HttpErrorResponse({ status: 403 }))),
+    });
+    elegirArchivo(fixture);
+    marcarAmbas(fixture);
+    enviar(fixture);
+    confirmar(fixture);
+    expect(alerta(fixture)).toContain(MENSAJE_SUBIDA_ARCHIVO);
+    expect(alerta(fixture)).not.toContain('El archivo se subió');
+    expect(alerta(fixture)).not.toContain('permiso');
+    expect(port.registrarCarta).not.toHaveBeenCalled();
+    expect(casilla(fixture, 'CORREGIR').checked).toBeTrue();
+  });
+
+  it('error al cargar las opciones: mensaje y «Reintentar» vuelve a pedirlas', () => {
+    const { fixture, port } = montar(of([condicion()]), 'SECRETARIA', {
+      preparar: (p) =>
+        p.obtenerOpcionesSolicitud.and.returnValues(
+          errorApi(404, 'No se encontró el protocolo en esta convocatoria.'),
+          of(OPCIONES),
+        ),
+    });
+    const mensaje = buscar(fixture, '[data-testid="solicitudes"] [role="alert"]')!.textContent ?? '';
+    expect(mensaje).toContain(TEXTO_ERROR_OPCIONES);
+    expect(mensaje).toContain('No se encontró el protocolo en esta convocatoria.');
+    pulsar(fixture, '[data-testid="reintentar-opciones"]');
+    expect(port.obtenerOpcionesSolicitud).toHaveBeenCalledTimes(2);
+    expect(buscar(fixture, '[data-grupo="CORREGIR"]')).not.toBeNull();
+  });
+
+  it('al cambiar de protocolo limpia selección, archivo, motivo y aviso y pide las opciones nuevas', () => {
+    const parametros$ = new BehaviorSubject(convertToParamMap({ id: '7' }));
+    const { fixture, port } = montar(of([]), 'SECRETARIA', { parametros$, preparar: contextoPorProtocolo });
+    elegirArchivo(fixture);
+    marcarAmbas(fixture);
+    fixture.componentInstance.motivoReemplazo.setValue('algo');
+    fixture.componentInstance.aviso.set({ tipo: 'error', texto: 'aviso del protocolo 7' });
+
+    parametros$.next(convertToParamMap({ id: '8' }));
+    fixture.detectChanges();
+
+    expect(port.obtenerOpcionesSolicitud.calls.mostRecent().args).toEqual([CONV, OTRA_CP]);
+    expect(casilla(fixture, 'CORREGIR').checked).toBeFalse();
+    expect(casilla(fixture, 'AGREGAR').checked).toBeFalse();
+    expect(fixture.componentInstance.motivoReemplazo.value).toBe('');
+    expect(texto(fixture)).not.toContain('aviso del protocolo 7');
+
+    marcarAmbas(fixture);
+    enviar(fixture);
+    expect(alerta(fixture)).toContain('Seleccione un archivo PDF.');
+    expect(dialogo(fixture)).toBeNull();
+  });
+
+  it('una respuesta de opciones que llega tarde, de otro protocolo, se ignora', () => {
+    const lentas$ = new Subject<OpcionesSolicitud>();
+    const parametros$ = new BehaviorSubject(convertToParamMap({ id: '7' }));
+    const { fixture } = montar(of([]), 'SECRETARIA', {
+      parametros$,
+      preparar: (p) => {
+        contextoPorProtocolo(p);
+        p.obtenerOpcionesSolicitud.and.returnValues(lentas$, of(OPCIONES));
+      },
+    });
+    parametros$.next(convertToParamMap({ id: '8' }));
+    lentas$.next({ corregir: [{ id: 99, codigo: '', nombre: 'Documento de otro protocolo' }], agregar: [] });
+    fixture.detectChanges();
+    expect(texto(fixture)).not.toContain('Documento de otro protocolo');
+    expect(texto(fixture)).toContain('Protocolo de investigación');
   });
 });

@@ -11,6 +11,7 @@ import { filter, map } from 'rxjs/operators';
 import {
   CartaVersion,
   ConvocatoriaContexto,
+  OpcionesSolicitud,
   RegistrarCartaBody,
   SubidaCarta,
 } from '@domain/entities/resolucion-contexto.entity';
@@ -22,6 +23,7 @@ import {
   desenvolver,
   mapConvocatoriasContexto,
   mapHistorialCartas,
+  mapOpcionesSolicitud,
   mapSubidaCarta,
 } from '@infrastructure/mappers/resolucion-contexto.mapper';
 
@@ -62,6 +64,17 @@ export class ResolucionContextoAdapter extends IResolucionContextoPort {
       filter((evento) => evento.type === HttpEventType.Response),
       map(() => undefined),
     );
+  }
+
+  obtenerOpcionesSolicitud(
+    convocatoriaId: string,
+    convocatoriaProtocoloId: string,
+  ): Observable<OpcionesSolicitud> {
+    return this.api
+      .get<{ data?: OpcionesSolicitud } | OpcionesSolicitud>(
+        `${ENDPOINTS.RESOLUTIONS.CARTAS(convocatoriaId, convocatoriaProtocoloId)}/solicitudes-opciones`,
+      )
+      .pipe(map((res) => mapOpcionesSolicitud(desenvolver<OpcionesSolicitud>(res))));
   }
 
   registrarCarta(
