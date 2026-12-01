@@ -14,7 +14,7 @@
 | EP4 · El investigador sin datos internos | Sin la bitácora para INVESTIGADOR, sin la bitácora inventada para nadie; en Subsanaciones, perfil y dictamen de cada par sin nombres y sin los informes con nombre (V5) | B2 y B8 (la pantalla no los espera) | Hecho (`91bca59`; resultados abajo) |
 | EP5 · Pantalla del evaluador | `ProtocolHeader` (código, título, tipo), la lista de EP3 y el plazo (V6) | B4 y B6 | Pendiente |
 | EP6 · Espacio por etapas | Las 6 etapas para SECRETARIA y PRESIDENTE; las cerradas en solo lectura (V2) | — | Pendiente |
-| EP7 · Resolución firmada | La SECRETARIA la sube; INVESTIGADOR y PRESIDENTE la ven (V7) | B11 | Frontend hecho (`b85fc19`, `fc9a5d0`, `d976f42`, `1b5a254`); pendiente de backend: motivo de `puedeSubirCarta` |
+| EP7 · Resolución firmada | La SECRETARIA la sube; INVESTIGADOR y PRESIDENTE la ven (V7) | B11 | Frontend hecho (`b85fc19`, `fc9a5d0`, `d976f42`, `1b5a254`); pendiente de backend: motivo de `puedeSubirCarta`. Completada por F-1 (decisiones del 01/12/2026, abajo) |
 | EP8 · Notificaciones reales | `notification-repository.adapter.ts` devuelve notificaciones inventadas (`of([...])`, códigos PRT-2024-00x) a todos los roles | Sí (no hay endpoint) | Pendiente (Paso 0 de EP4) |
 | EP9 · Pestaña Seguimiento sin datos inventados | `adverse-events-list.page.ts:162-180` (pestaña Seguimiento del espacio) muestra eventos adversos inventados de otros protocolos, también al investigador | Sí | Pendiente (Paso 0 de EP4) |
 | EP10 · Eventos adversos y renovaciones sin éxito falso | `eventos-adversos.page.ts`, `renovaciones.page.ts`, `renewal-request.page.ts` y `adverse-event-form.page.ts` no llaman al backend y muestran un éxito («Se notificó a Secretaría y Presidencia») | Sí | Pendiente (Paso 0 de EP4) |
@@ -60,11 +60,11 @@
 - **Decisiones:**
   1. **Convivencia con el flujo viejo.** `gestionadoPorFlujoNuevo(lista)` = `lista.some(c => c.estadoResultado !== 'RESUELTO_LEGACY')`. Con `PENDIENTE` también se oculta el flujo viejo. Lista vacía (protocolo sin convocatoria, el backend devuelve `[]`) → el flujo viejo sigue visible. Se aplica en `evaluation-consolidation` y `resolution-generator`.
   2. **Investigador sin carta vigente** (cualquier estado distinto de `CONGELADO` con carta): no ve resultado, resumen ni motivo. Ve «El comité está resolviendo su protocolo. El resultado se publicará cuando la Secretaría suba la carta firmada.» Con carta vigente, igual que hoy. Nunca ve `resultadoCalculado` ni `resumenDictamenes`.
-  3. **Convocatoria cancelada:** si `puedeSubirCarta = false` y no se deduce el motivo de `fechaReunion` ni de `resueltoEnConvocatoria`, se muestra «Por ahora no se puede subir la carta de esta convocatoria.». Si el backend responde 409 al intentar, se muestra su mensaje tal cual.
+  3. **Convocatoria cancelada:** si `puedeSubirCarta = false` y no se deduce el motivo de `fechaReunion` ni de `resueltoEnConvocatoria`, se muestra «Por ahora no se puede subir la carta de esta convocatoria.». Si el backend responde 409 al intentar, se muestra su mensaje (actualizado por F-1: tal cual al pedir la URL de subida; al registrar, precedido de «El archivo se subió, pero la carta no se registró: »).
   4. `resolucionAnterior.tipoResolucionId` puede ser `null`.
   5. **Bloque «Resultado del pleno» en solo lectura**, con el aviso «Calculado automáticamente a partir de los dictámenes de los evaluadores. No se puede modificar.» Textos por estado: `PENDIENTE`, `CALCULADO` (con anexo y resumen), `CONGELADO`, «Resuelto en la convocatoria <número>.» y `RESUELTO_LEGACY`. El resumen son solo conteos, nunca nombres (B8). Para reuniones futuras (hora de Ecuador): «La reunión de esta convocatoria aún no se ha realizado.».
   6. **Sin registro de resultado desde el frontend.** Se retiran `PATCH …/meetings/:id/protocolos/:cp/resultado`, `puedeRegistrarResultado` y el formulario de la etapa.
-  7. **Sin `anexoCodigo` en las solicitudes.** `POST …/cartas/upload-url` envía `{}` y `POST …/cartas` envía `{ claveArchivo, motivoReemplazo? }`. El backend deriva el anexo y rechaza propiedades extra (ValidationPipe).
+  7. **Cuerpos de las peticiones de carta** (actualizada el 01/12/2026, F-1; reemplaza a: `POST …/cartas` envía solo `{ claveArchivo, motivoReemplazo? }`). `POST …/cartas/upload-url` envía `{}`. `POST …/cartas` envía `{ claveArchivo, motivoReemplazo?, solicitudes? }`. `solicitudes` va **solo** cuando el resultado es `APROBADO_CON_CONDICION` (backend `spec-003` RF-14.3 v1.7.4); cada elemento es `{ tipo: 'CORREGIR', requisitoId }` o `{ tipo: 'AGREGAR', tipoDocumentoId }`, sin la otra clave. Ninguna petición lleva `anexoCodigo`: el backend deriva el anexo y rechaza propiedades extra (ValidationPipe).
   8. La guarda de UI de `anexoEsperado` antes de subir se conserva.
   9. El aviso de `MatDialogModule` queda fuera de alcance.
 - **Pendiente de backend:** exponer el motivo de `puedeSubirCarta = false` (decisión 3).
@@ -88,6 +88,20 @@
 - **Pendiente (no tocado en este PR):** `specs/README.md` del frontend indica `npm run lint`, que aplica `--fix`. Corregir a `npx eslint <archivos>` sin `--fix`.
 - **Lint:** se usó `npx eslint <archivos>` sin `--fix`. `npm run lint` no se ejecutó porque tiene `--fix`.
 - **Pendiente de backend:** motivo de `puedeSubirCarta = false` (decisión 3).
+
+### F-1 · Carta «aprobado con condición» y mensajes de la etapa (decisiones del 01/12/2026)
+
+- **Fuente de reglas:** backend `specs/003-flujo-mvp/spec.md` v1.7.15: RF-14.3 (v1.7.4, `spec.md:207`) y su pendiente por confirmar (`spec.md:762` y `:791`). Rutas: `GET …/cartas/solicitudes-opciones`, `POST …/cartas/upload-url` y `POST …/cartas`. El frontend no define reglas de negocio.
+- **Alcance:** la etapa Resolución. Completa EP7.
+- **Decisiones:**
+  1. **Reemplazo con resultado «aprobado con condición».** No se muestra el formulario; se muestra «El reemplazo de esta carta aún no está disponible.». El backend responde 500 en ese caso (hallazgo por lectura de código; tarea de backend aparte).
+  2. **Confirmación** antes de registrar una carta «aprobado con condición», con el resumen de las solicitudes elegidas, usando `shared/ui/dialog`.
+  3. **Solicitudes** con casillas nativas en dos grupos, «Corregir» y «Agregar», sin texto libre. Cada marca guarda el par (tipo, identificador). La única fuente es `solicitudes-opciones`, no el checklist de recepción.
+  4. **Mínimo de una solicitud** en una sola constante del frontend, **provisional** hasta que lo confirme la Secretaría.
+  5. «Corregir» muestra todos los requisitos de la versión evaluada.
+  6. **Fallo del registro con el PDF ya subido:** se acepta el archivo huérfano; se conservan archivo, selección y motivo; el reintento repite los tres pasos. Mensaje: «El archivo se subió, pero la carta no se registró: <mensaje del backend>». Ante 409, error de red o 500 se recarga el contexto sin desmontar el formulario.
+  7. **Mensajes:** 400, 404 y 409 muestran el texto del backend; 500, un mensaje genérico, nunca el texto interno; el fallo del `PUT` al almacenamiento tiene mensaje propio de subida. El interceptor no cambia: un 403 sigue llevando al inicio del rol.
+- **Fuera de alcance (tareas aparte):** `isSubsanacionMode` y el estado 21 en la vista del investigador (siguiente tarea); cierre de sesión cuando falla la petición reintentada tras renovar el token; reemplazo de esa carta y limpieza de archivos huérfanos en el backend.
 
 ### EP2 · La PRESIDENTE ve Recepción en solo lectura
 
