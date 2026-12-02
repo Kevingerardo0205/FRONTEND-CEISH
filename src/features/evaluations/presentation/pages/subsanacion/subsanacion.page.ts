@@ -23,7 +23,6 @@ import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { LoadSubsanacionDetailUseCase } from '../../../application/load-subsanacion-detail.use-case';
 import { UploadCorrectionUseCase } from '../../../application/upload-correction.use-case';
 import { SubmitSubsanacionUseCase } from '../../../application/submit-subsanacion.use-case';
-import { DownloadConsolidatedPdfUseCase } from '../../../application/download-consolidated-pdf.use-case';
 import { DownloadTemplateUseCase } from '@features/documents/application/use-cases/download-template.use-case';
 import { S3StorageService } from '@infrastructure/services/s3-storage.service';
 import { ProtocoloService } from '@features/investigador/application/services/protocolo.service';
@@ -37,7 +36,6 @@ import {
   puedeSubirDocumentoSubsanacion,
 } from '@features/investigador/domain/subsanacion-upload.rules';
 import {
-  MENSAJE_CARTA_CONSULTA_FALLIDA,
   MENSAJE_CARTA_NO_ENCONTRADA,
 } from '@shared/utils/carta-firmada.constants';
 import { ProtocolStatusLabelPipe } from '@shared/pipes/protocol-status-label.pipe';
@@ -48,6 +46,7 @@ import {
   ProtocoloResumen,
 } from '@features/investigador/domain/dtos/crear-protocolo.dto';
 import { ProtocolDocumentHistoryEntry } from '@domain/ports/IProtocolRepositoryPort';
+import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import { ObservationEntry } from '@domain/ports/IEvaluationRepositoryPort';
 import { DictamenId, dictamenLabel } from '@domain/catalogs/dictamen.catalog';
 import { RequirementStatus } from '@features/investigador/domain/dtos/crear-protocolo.dto';
@@ -1042,7 +1041,7 @@ export class SubsanacionPage implements OnInit {
   private loadSubsanacionDetailUC = inject(LoadSubsanacionDetailUseCase);
   private uploadCorrectionUC = inject(UploadCorrectionUseCase);
   private submitSubsanacionUC = inject(SubmitSubsanacionUseCase);
-  private downloadConsolidatedPdfUC = inject(DownloadConsolidatedPdfUseCase);
+  private resolucionContextoPort = inject(IResolucionContextoPort);
   private downloadTemplateUC = inject(DownloadTemplateUseCase);
   private loadReceptionProtocolsUC = inject(LoadReceptionProtocolsUseCase);
   private s3StorageService = inject(S3StorageService);
@@ -1370,30 +1369,31 @@ export class SubsanacionPage implements OnInit {
     const protocolIdVal = this.protocolId();
     if (!protocolIdVal) return;
 
-    // TSK-015-N23: sin la ruta que devuelve el backend no se adivina una clave fija (esa clave
-    // podía apuntar a un PDF falso o de otro protocolo); se avisa y no se descarga nada.
-    this.downloadConsolidatedPdfUC.execute(String(protocolIdVal)).subscribe({
-      next: (res) => {
-        const resolutionData = (Array.isArray(res) ? res[0] : res) as
-          Record<string, unknown> | null | undefined;
-        const letterPath = (resolutionData?.['letterFilePath'] ||
-          resolutionData?.['pdfLetterPath']) as string | undefined;
+    this.resolucionContextoPort
+      .obtenerContexto(String(protocolIdVal))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (contextos) => {
+          // Carta vigente en cualquier convocatoria del protocolo.
+          const claveArchivo = contextos
+            .map((c) => c.cartaVigente?.claveArchivo)
+            .find((k): k is string => !!k);
 
-        if (!letterPath) {
-          this.avisarCartaNoEncontrada();
-          return;
-        }
-        this.downloadFile(letterPath);
-      },
-      error: (err) => {
-        console.warn('[SubsanacionPage] Falló consulta de la carta de resolución:', err);
-        if (apiErrorStatus(err) === 404) {
-          this.avisarCartaNoEncontrada();
-        } else {
-          this.snackBar.open(MENSAJE_CARTA_CONSULTA_FALLIDA, 'Cerrar', { duration: 5000 });
-        }
-      },
-    });
+          if (!claveArchivo) {
+            this.avisarCartaNoEncontrada();
+            return;
+          }
+
+          this.resolucionContextoPort
+            .urlDescargaCarta(claveArchivo)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: (url) => window.open(url, '_blank'),
+              error: () => this.avisarCartaNoEncontrada(),
+            });
+        },
+        error: () => this.avisarCartaNoEncontrada(),
+      });
   }
 
   private avisarCartaNoEncontrada(): void {
