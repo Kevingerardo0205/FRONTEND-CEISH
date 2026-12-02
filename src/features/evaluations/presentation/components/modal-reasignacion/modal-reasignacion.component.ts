@@ -26,6 +26,9 @@ import {
   peerEvaluatorProfileLabel,
 } from '../../utils/active-assignment-view.util';
 
+/** Días de plazo reglamentario de vencimiento (spec RF-14, PET 4.2). */
+const PLAZO_VENCIMIENTO_REGLAMENTARIO_DIAS = 10;
+
 export const REASSIGN_SUCCESS_MESSAGE =
   'Evaluador reasignado correctamente. El cambio quedó registrado en el historial de reasignaciones.';
 
@@ -65,7 +68,10 @@ export class ModalReasignacionComponent implements OnInit {
   submitError = signal<string | null>(null);
 
   motivoOptions = [
-    { value: 'VENCIMIENTO', label: 'Vencimiento de Plazo Reglamentario (10 días)' },
+    {
+      value: 'VENCIMIENTO',
+      label: `Vencimiento de Plazo Reglamentario (${PLAZO_VENCIMIENTO_REGLAMENTARIO_DIAS} días)`,
+    },
     { value: 'CONFLICTO_INTERES', label: 'Conflicto de Interés Declarado' },
   ];
 

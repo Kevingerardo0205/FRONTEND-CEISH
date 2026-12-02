@@ -1032,7 +1032,10 @@ export class ProtocolValidationDetailPage implements OnInit {
     }
     const core = resolveEstado(statusStr);
     return !!(
-      (core && (core.code === 'REQUIERE_SUBSANACION_DOC' || core.code === 'INCOMPLETO')) ||
+      (core &&
+        (core.code === 'REQUIERE_SUBSANACION_DOC' ||
+          core.code === 'INCOMPLETO' ||
+          core.code === 'EN_CONTROL_DOCUMENTAL')) ||
       statusStr === 'EVALUACION_SUBSANACIONES'
     );
   });

@@ -46,7 +46,16 @@ export function describeMeetingError(err: unknown): string {
   if (err instanceof MeetingContractError) {
     return 'La respuesta del servidor no tiene el formato esperado.';
   }
-  return err instanceof Error && err.message ? err.message : ERROR_TEXT.DESCONOCIDO;
+  if (err instanceof Error && err.message) return err.message;
+  if (
+    err !== null &&
+    typeof err === 'object' &&
+    'message' in err &&
+    typeof (err as Record<string, unknown>)['message'] === 'string'
+  ) {
+    return (err as Record<string, unknown>)['message'] as string;
+  }
+  return ERROR_TEXT.DESCONOCIDO;
 }
 
 /** ISO 8601 → valor de <input type="datetime-local"> en hora local. */
