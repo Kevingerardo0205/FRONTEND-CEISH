@@ -9,6 +9,7 @@ import { S3StorageService } from '@infrastructure/services/s3-storage.service';
 import { IEvaluationRepositoryPort, ObservationEntry } from '@domain/ports/IEvaluationRepositoryPort';
 import { IProtocolRepositoryPort } from '@domain/ports/IProtocolRepositoryPort';
 import { IDocumentRepositoryPort } from '@domain/ports/IDocumentRepositoryPort';
+import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import { IResolutionRepositoryPort } from '@domain/ports/IResolutionRepositoryPort';
 import {
   RequirementStatus,
@@ -27,6 +28,7 @@ describe('SubsanacionPage', () => {
   let mockProtocolRepo: jasmine.SpyObj<IProtocolRepositoryPort>;
   let mockDocumentRepo: jasmine.SpyObj<IDocumentRepositoryPort>;
   let mockResolutionRepo: jasmine.SpyObj<IResolutionRepositoryPort>;
+  let mockContextoPort: jasmine.SpyObj<IResolucionContextoPort>;
   let mockProtocoloService: jasmine.SpyObj<ProtocoloService>;
   let mockS3StorageService: jasmine.SpyObj<S3StorageService>;
 
@@ -48,6 +50,12 @@ describe('SubsanacionPage', () => {
     mockResolutionRepo = jasmine.createSpyObj('IResolutionRepositoryPort', [
       'getResolutionByProtocolId',
     ]);
+
+    mockContextoPort = jasmine.createSpyObj('IResolucionContextoPort', [
+      'obtenerContexto',
+      'urlDescargaCarta',
+    ]);
+    mockContextoPort.obtenerContexto.and.returnValue(of([]));
 
     mockProtocoloService = jasmine.createSpyObj('ProtocoloService', [
       'obtenerProtocolo',
@@ -88,6 +96,7 @@ describe('SubsanacionPage', () => {
         { provide: IProtocolRepositoryPort, useValue: mockProtocolRepo },
         { provide: IDocumentRepositoryPort, useValue: mockDocumentRepo },
         { provide: IResolutionRepositoryPort, useValue: mockResolutionRepo },
+        { provide: IResolucionContextoPort, useValue: mockContextoPort },
         { provide: ProtocoloService, useValue: mockProtocoloService },
         { provide: S3StorageService, useValue: mockS3StorageService },
       ],
@@ -396,91 +405,58 @@ describe('SubsanacionPage', () => {
     });
   });
 
-  describe('descarga de la carta consolidada (TSK-015-N23)', () => {
-    const CARTA_REAL = 'protocols/123/resolutions/carta-real-2026.pdf';
-    let getEvaluationDocumentUrl: jasmine.Spy;
+  describe('descarga de la carta consolidada (carta vigente desde el contexto)', () => {
+    const MSG = 'No se encontró la carta de resolución de este protocolo.';
     let openSpy: jasmine.Spy;
     let windowOpenSpy: jasmine.Spy;
 
     beforeEach(() => {
-      getEvaluationDocumentUrl = jasmine
-        .createSpy('getEvaluationDocumentUrl')
-        .and.returnValue(of({ downloadUrl: 'https://zz-test.invalid/carta.pdf' }));
-      (mockS3StorageService as unknown as { getEvaluationDocumentUrl: jasmine.Spy }).getEvaluationDocumentUrl =
-        getEvaluationDocumentUrl;
-      const snack = fixture.debugElement.injector.get(MatSnackBar);
-      openSpy = spyOn(snack, 'open');
+      openSpy = spyOn(fixture.debugElement.injector.get(MatSnackBar), 'open');
       windowOpenSpy = spyOn(window, 'open');
     });
 
-    it('sin ruta de carta no descarga nada y avisa', () => {
-      mockResolutionRepo.getResolutionByProtocolId.and.returnValue(of(null));
+    it('sin carta vigente no pide URL ni descarga, y avisa', () => {
+      mockContextoPort.obtenerContexto.and.returnValue(of([{ cartaVigente: null } as any]));
 
       component.downloadConsolidatedPdf();
 
-      expect(getEvaluationDocumentUrl).not.toHaveBeenCalled();
+      expect(mockContextoPort.urlDescargaCarta).not.toHaveBeenCalled();
       expect(windowOpenSpy).not.toHaveBeenCalled();
-      expect(openSpy).toHaveBeenCalledWith(
-        'No se encontró la carta de resolución de este protocolo.',
-        'Cerrar',
-        jasmine.any(Object),
-      );
+      expect(openSpy).toHaveBeenCalledWith(MSG, 'Cerrar', jasmine.any(Object));
     });
 
-    it('la respuesta sin letterFilePath tampoco usa la clave fija', () => {
-      mockResolutionRepo.getResolutionByProtocolId.and.returnValue(of({ id: 1 } as any));
+    it('error al obtener el contexto: avisa y no descarga', () => {
+      mockContextoPort.obtenerContexto.and.returnValue(throwError(() => ({ status: 500 })));
 
       component.downloadConsolidatedPdf();
 
-      expect(getEvaluationDocumentUrl).not.toHaveBeenCalled();
-      expect(openSpy).toHaveBeenCalledWith(
-        'No se encontró la carta de resolución de este protocolo.',
-        'Cerrar',
-        jasmine.any(Object),
-      );
+      expect(windowOpenSpy).not.toHaveBeenCalled();
+      expect(openSpy).toHaveBeenCalledWith(MSG, 'Cerrar', jasmine.any(Object));
     });
 
-    it('404 del backend: mensaje de carta no encontrada y ninguna descarga', () => {
-      mockResolutionRepo.getResolutionByProtocolId.and.returnValue(
-        throwError(() => ({ status: 404, message: 'Not found' })),
+    it('error al pedir la URL de descarga: avisa y no abre nada', () => {
+      mockContextoPort.obtenerContexto.and.returnValue(
+        of([{ cartaVigente: { claveArchivo: 'k1' } } as any]),
       );
+      mockContextoPort.urlDescargaCarta.and.returnValue(throwError(() => ({ status: 500 })));
 
       component.downloadConsolidatedPdf();
 
-      expect(getEvaluationDocumentUrl).not.toHaveBeenCalled();
-      expect(openSpy).toHaveBeenCalledWith(
-        'No se encontró la carta de resolución de este protocolo.',
-        'Cerrar',
-        jasmine.any(Object),
-      );
+      expect(windowOpenSpy).not.toHaveBeenCalled();
+      expect(openSpy).toHaveBeenCalledWith(MSG, 'Cerrar', jasmine.any(Object));
     });
 
-    it('otro error: mensaje de consulta fallida y ninguna descarga', () => {
-      mockResolutionRepo.getResolutionByProtocolId.and.returnValue(
-        throwError(() => ({ status: 500, message: 'boom' })),
+    it('con carta vigente (en cualquier convocatoria) abre la URL firmada de esa clave', () => {
+      mockContextoPort.obtenerContexto.and.returnValue(
+        of([{ cartaVigente: null } as any, { cartaVigente: { claveArchivo: 'carta-real.pdf' } } as any]),
       );
+      mockContextoPort.urlDescargaCarta.and.returnValue(of('https://zz-test.invalid/carta.pdf'));
 
       component.downloadConsolidatedPdf();
 
-      expect(getEvaluationDocumentUrl).not.toHaveBeenCalled();
-      expect(openSpy).toHaveBeenCalledWith(
-        'No pudimos consultar la carta de resolución de este protocolo. Intente nuevamente.',
-        'Cerrar',
-        jasmine.any(Object),
-      );
-    });
-
-    it('con ruta de carta descarga esa clave, no la fija del protocolo', () => {
-      mockResolutionRepo.getResolutionByProtocolId.and.returnValue(
-        of({ id: 1, letterFilePath: CARTA_REAL } as any),
-      );
-
-      component.downloadConsolidatedPdf();
-
-      expect(getEvaluationDocumentUrl).toHaveBeenCalledWith(CARTA_REAL);
-      expect(getEvaluationDocumentUrl).not.toHaveBeenCalledWith(
-        'protocols/123/resolutions/Carta_Resolucion_Consolidada.pdf',
-      );
+      expect(mockContextoPort.obtenerContexto).toHaveBeenCalledWith('123');
+      expect(mockContextoPort.urlDescargaCarta).toHaveBeenCalledWith('carta-real.pdf');
+      expect(windowOpenSpy).toHaveBeenCalledWith('https://zz-test.invalid/carta.pdf', '_blank');
     });
   });
 
