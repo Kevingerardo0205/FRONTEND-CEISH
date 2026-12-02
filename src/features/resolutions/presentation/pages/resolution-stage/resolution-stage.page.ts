@@ -15,15 +15,29 @@ import { ActiveRoleFacade } from '@features/shell/application/active-role.facade
 import {
   CartaVersion,
   ConvocatoriaContexto,
+  MarcaSolicitud,
+  OpcionSolicitud,
+  OpcionesSolicitud,
+  RegistroCartaError,
   ResultadoPleno,
   ResumenDictamenes,
+  SubidaArchivoError,
+  TipoSolicitud,
+  exigeSolicitudes,
 } from '@domain/entities/resolucion-contexto.entity';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import { mensajeDeErrorResolucion } from '@infrastructure/mappers/resolucion-contexto.mapper';
+import { DialogComponent } from '@shared/ui/dialog/dialog.component';
+import { apiErrorStatus } from '@shared/utils/api-error-message.util';
 import {
   SubirCartaFirmadaUseCase,
   validarArchivoCarta,
+  validarSolicitudesCarta,
 } from '../../../application/subir-carta-firmada.use-case';
+import {
+  EstadoOpciones,
+  SolicitudesCartaComponent,
+} from '../../components/solicitudes-carta/solicitudes-carta.component';
 
 /** Texto fijo que muestra la etapa cuando el protocolo nunca pasó por el pleno. */
 export const SIN_SESION_PLENO = 'Este protocolo aún no ha pasado por una sesión del pleno.';
@@ -46,12 +60,32 @@ export const TEXTO_NO_SUBIDA = 'Por ahora no se puede subir la carta de esta con
 export const AVISO_INMUTABLE =
   'Calculado automáticamente a partir de los dictámenes de los evaluadores. No se puede modificar.';
 export const TEXTO_REUNION_FUTURA = 'La reunión de esta convocatoria aún no se ha realizado.';
+/** F-1: el backend aún no admite reemplazar una carta «aprobado con condición». */
+export const TEXTO_REEMPLAZO_NO_DISPONIBLE = 'El reemplazo de esta carta aún no está disponible.';
+export const TEXTO_CONFIRMACION =
+  'Al registrar se crea una nueva versión del protocolo para su subsanación. Por ahora esta carta no se podrá reemplazar.';
+export const TEXTO_ERROR_OPCIONES = 'No se pudieron cargar los documentos que se pueden solicitar.';
 
 type EstadoCarga = 'cargando' | 'listo' | 'vacio' | 'error';
 
 interface Aviso {
   tipo: 'ok' | 'error';
   texto: string;
+}
+
+/** Carta «aprobado con condición» a la espera de que la Secretaría confirme. */
+interface Confirmacion {
+  convocatoria: ConvocatoriaContexto;
+  archivo: string;
+  resumen: { titulo: string; nombres: string[] }[];
+}
+
+/** Ante 409, red o 500 el estado del trámite pudo cambiar: conviene volver a leer el contexto. */
+function convieneRecargar(error: unknown): boolean {
+  const causa =
+    error instanceof RegistroCartaError || error instanceof SubidaArchivoError ? error.causa : error;
+  const status = apiErrorStatus(causa);
+  return status !== null && (status === 0 || status === 409 || status >= 500);
 }
 
 /**
@@ -63,7 +97,7 @@ interface Aviso {
 @Component({
   selector: 'app-resolution-stage',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, DialogComponent, SolicitudesCartaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="resolucion-etapa" data-stage="RESOLUCION">
@@ -137,25 +171,40 @@ interface Aviso {
               }
 
               @if (esSecretaria() && c.puedeSubirCarta) {
-                <form class="resolucion-etapa__form" (submit)="$event.preventDefault(); subirCarta(c)">
-                  <h4>{{ c.cartaVigente ? 'Reemplazar carta firmada' : 'Subir carta firmada' }}</h4>
-                  <p class="resolucion-etapa__texto">
-                    Anexo a subir: <strong>{{ c.anexoEsperado }}</strong>. Solo PDF, hasta 10 MB.
-                  </p>
-                  <label>
-                    Archivo PDF
-                    <input type="file" accept="application/pdf,.pdf" (change)="seleccionarArchivo($event)" data-testid="input-archivo" />
-                  </label>
-                  @if (c.cartaVigente) {
+                @if (reemplazoNoDisponible(c)) {
+                  <p class="resolucion-etapa__texto" data-testid="reemplazo-no-disponible">{{ textoReemplazoNoDisponible }}</p>
+                } @else {
+                  <form class="resolucion-etapa__form" (submit)="$event.preventDefault(); subirCarta(c)">
+                    <h4>{{ c.cartaVigente ? 'Reemplazar carta firmada' : 'Subir carta firmada' }}</h4>
+                    <p class="resolucion-etapa__texto">
+                      Anexo a subir: <strong>{{ c.anexoEsperado }}</strong>. Solo PDF, hasta 10 MB.
+                    </p>
                     <label>
-                      Motivo del reemplazo (obligatorio)
-                      <textarea [formControl]="motivoReemplazo" rows="3" maxlength="2000"></textarea>
+                      Archivo PDF
+                      <input type="file" accept="application/pdf,.pdf" (change)="seleccionarArchivo($event)" data-testid="input-archivo" />
                     </label>
-                  }
-                  <button type="submit" class="resolucion-etapa__boton" [disabled]="ocupado()">
-                    {{ ocupado() ? 'Subiendo…' : 'Subir carta' }}
-                  </button>
-                </form>
+                    @if (c.cartaVigente) {
+                      <label>
+                        Motivo del reemplazo (obligatorio)
+                        <textarea [formControl]="motivoReemplazo" rows="3" maxlength="2000"></textarea>
+                      </label>
+                    }
+                    @if (pideSolicitudes(c)) {
+                      <app-solicitudes-carta
+                        [estado]="estadoOpciones()"
+                        [opciones]="opciones()"
+                        [seleccion]="seleccion()"
+                        [mensajeError]="mensajeOpciones()"
+                        [deshabilitado]="ocupado()"
+                        (seleccionChange)="seleccion.set($event)"
+                        (reintentar)="cargarOpciones(c)"
+                      />
+                    }
+                    <button type="submit" class="resolucion-etapa__boton" [disabled]="ocupado()">
+                      {{ ocupado() ? 'Subiendo…' : 'Subir carta' }}
+                    </button>
+                  </form>
+                }
               } @else if (esSecretaria() && !motivoSubidaVisible(c)) {
                 <p class="resolucion-etapa__texto" data-testid="sin-subida">{{ textoNoSubida }}</p>
               }
@@ -163,6 +212,31 @@ interface Aviso {
               @if (aviso(); as a) {
                 <p [attr.role]="a.tipo === 'error' ? 'alert' : 'status'" class="resolucion-etapa__aviso">{{ a.texto }}</p>
               }
+
+              <app-dialog
+                heading="Confirmar registro de la carta"
+                confirmLabel="Registrar carta"
+                [open]="confirmacion() !== null"
+                (closed)="cancelarRegistro()"
+                (confirmed)="confirmarRegistro()"
+              >
+                @if (confirmacion(); as pendiente) {
+                  <p>
+                    Anexo: <strong>{{ pendiente.convocatoria.anexoEsperado }}</strong> · Archivo: {{ pendiente.archivo }}
+                  </p>
+                  <div data-testid="resumen-solicitudes">
+                    @for (grupo of pendiente.resumen; track grupo.titulo) {
+                      <p><strong>{{ grupo.titulo }}</strong></p>
+                      <ul>
+                        @for (nombre of grupo.nombres; track $index) {
+                          <li>{{ nombre }}</li>
+                        }
+                      </ul>
+                    }
+                  </div>
+                  <p>{{ textoConfirmacion }}</p>
+                }
+              </app-dialog>
             </article>
 
             @if (puedeVerHistorial()) {
@@ -274,12 +348,25 @@ export class ResolutionStagePage implements OnInit {
 
   readonly motivoReemplazo = new FormControl('', { nonNullable: true });
 
+  readonly seleccion = signal<MarcaSolicitud[]>([]);
+  readonly opciones = signal<OpcionesSolicitud | null>(null);
+  readonly estadoOpciones = signal<EstadoOpciones>('cargando');
+  readonly mensajeOpciones = signal('');
+  readonly confirmacion = signal<Confirmacion | null>(null);
+  /** Convocatoria-protocolo de la que son (o se están pidiendo) las opciones. */
+  private opcionesDe = '';
+
+  readonly textoReemplazoNoDisponible = TEXTO_REEMPLAZO_NO_DISPONIBLE;
+  readonly textoConfirmacion = TEXTO_CONFIRMACION;
+
   ngOnInit(): void {
     const parent = this.route.parent;
     (parent?.paramMap ?? this.route.paramMap)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((params) => {
         this.protocolId = params.get('id') ?? '';
+        this.limpiarFormulario();
+        this.aviso.set(null);
         this.cargarContexto();
       });
   }
@@ -329,6 +416,35 @@ export class ResolutionStagePage implements OnInit {
     return this.reunionFutura(c) || (c.resueltoEnConvocatoria !== null && c.cartaVigente === null);
   }
 
+  reemplazoNoDisponible(c: ConvocatoriaContexto): boolean {
+    return c.cartaVigente !== null && exigeSolicitudes(c.resultado);
+  }
+
+  /** La primera carta «aprobado con condición» que la Secretaría puede subir lleva solicitudes. */
+  pideSolicitudes(c: ConvocatoriaContexto): boolean {
+    return (
+      this.esSecretaria() && c.puedeSubirCarta && c.cartaVigente === null && exigeSolicitudes(c.resultado)
+    );
+  }
+
+  cargarOpciones(c: ConvocatoriaContexto): void {
+    const clave = c.convocatoriaProtocoloId;
+    this.opcionesDe = clave;
+    this.estadoOpciones.set('cargando');
+    this.port.obtenerOpcionesSolicitud(c.convocatoriaId, clave).subscribe({
+      next: (opciones) => {
+        if (clave !== this.opcionesDe) return; // respuesta de un protocolo que ya no se muestra
+        this.opciones.set(opciones);
+        this.estadoOpciones.set('listo');
+      },
+      error: (error: unknown) => {
+        if (clave !== this.opcionesDe) return;
+        this.mensajeOpciones.set(`${TEXTO_ERROR_OPCIONES} ${mensajeDeErrorResolucion(error)}`);
+        this.estadoOpciones.set('error');
+      },
+    });
+  }
+
   seleccionarArchivo(evento: Event): void {
     const input = evento.target as HTMLInputElement;
     this.archivo = input.files?.[0] ?? null;
@@ -348,6 +464,32 @@ export class ResolutionStagePage implements OnInit {
       this.aviso.set({ tipo: 'error', texto: 'No hay anexo esperado para esta convocatoria.' });
       return;
     }
+    const errorSolicitudes = validarSolicitudesCarta(c.resultado, this.seleccion().length);
+    if (errorSolicitudes) {
+      this.aviso.set({ tipo: 'error', texto: errorSolicitudes });
+      return;
+    }
+    if (exigeSolicitudes(c.resultado)) {
+      this.aviso.set(null);
+      this.confirmacion.set({ convocatoria: c, archivo: this.archivo.name, resumen: this.resumenSeleccion() });
+      return;
+    }
+    this.registrar(c);
+  }
+
+  confirmarRegistro(): void {
+    const pendiente = this.confirmacion();
+    if (!pendiente) return;
+    this.confirmacion.set(null);
+    this.registrar(pendiente.convocatoria);
+  }
+
+  cancelarRegistro(): void {
+    this.confirmacion.set(null);
+  }
+
+  private registrar(c: ConvocatoriaContexto): void {
+    if (!this.archivo) return;
     this.ocupado.set(true);
     this.aviso.set(null);
     this.subirUseCase
@@ -357,20 +499,42 @@ export class ResolutionStagePage implements OnInit {
         archivo: this.archivo,
         hayCartaVigente: c.cartaVigente !== null,
         motivoReemplazo: this.motivoReemplazo.value,
+        resultado: c.resultado,
+        solicitudes: this.seleccion(),
       })
       .subscribe({
         next: () => {
           this.ocupado.set(false);
-          this.archivo = null;
-          this.motivoReemplazo.reset('');
+          this.limpiarFormulario();
           this.aviso.set({ tipo: 'ok', texto: 'La carta se registró correctamente.' });
           this.cargarContexto();
         },
         error: (error: unknown) => {
           this.ocupado.set(false);
           this.aviso.set({ tipo: 'error', texto: mensajeDeErrorResolucion(error) });
+          if (convieneRecargar(error)) this.refrescarContexto();
         },
       });
+  }
+
+  private resumenSeleccion(): Confirmacion['resumen'] {
+    const nombres = (tipo: TipoSolicitud, opciones: OpcionSolicitud[]) =>
+      opciones
+        .filter((o) => this.seleccion().some((m) => m.tipo === tipo && m.id === o.id))
+        .map((o) => o.nombre);
+    return [
+      { titulo: 'Corregir', nombres: nombres('CORREGIR', this.opciones()?.corregir ?? []) },
+      { titulo: 'Agregar', nombres: nombres('AGREGAR', this.opciones()?.agregar ?? []) },
+    ].filter((grupo) => grupo.nombres.length > 0);
+  }
+
+  private limpiarFormulario(): void {
+    this.archivo = null;
+    this.motivoReemplazo.reset('');
+    this.seleccion.set([]);
+    this.opciones.set(null);
+    this.opcionesDe = '';
+    this.confirmacion.set(null);
   }
 
   descargarCarta(claveArchivo: string): void {
@@ -388,16 +552,37 @@ export class ResolutionStagePage implements OnInit {
     }
     this.estado.set('cargando');
     this.port.obtenerContexto(this.protocolId).subscribe({
-      next: (lista) => {
-        this.convocatorias.set(lista);
-        this.estado.set(lista.length === 0 ? 'vacio' : 'listo');
-        this.cargarHistorial();
-      },
+      next: (lista) => this.aplicarContexto(lista),
       error: (error: unknown) => {
         this.estado.set('error');
         this.mensajeError.set(mensajeDeErrorResolucion(error));
       },
     });
+  }
+
+  /** Recarga sin pasar por «cargando»: el formulario sigue montado con archivo, selección y motivo. */
+  private refrescarContexto(): void {
+    const protocolo = this.protocolId;
+    const anterior = this.actual()?.convocatoriaProtocoloId;
+    this.port.obtenerContexto(protocolo).subscribe({
+      next: (lista) => {
+        if (protocolo !== this.protocolId) return;
+        if (lista[0]?.convocatoriaProtocoloId !== anterior) this.limpiarFormulario();
+        this.aplicarContexto(lista);
+      },
+      // Si la recarga falla se conserva lo que se muestra, con el aviso del fallo original.
+      error: () => undefined,
+    });
+  }
+
+  private aplicarContexto(lista: ConvocatoriaContexto[]): void {
+    this.convocatorias.set(lista);
+    this.estado.set(lista.length === 0 ? 'vacio' : 'listo');
+    this.cargarHistorial();
+    const c = this.actual();
+    if (c && this.pideSolicitudes(c) && c.convocatoriaProtocoloId !== this.opcionesDe) {
+      this.cargarOpciones(c);
+    }
   }
 
   private cargarHistorial(): void {

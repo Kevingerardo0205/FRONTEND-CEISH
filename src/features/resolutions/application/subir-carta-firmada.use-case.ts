@@ -1,10 +1,22 @@
 import { Injectable, inject } from '@angular/core';
-import { defer, Observable, switchMap, throwError } from 'rxjs';
-import { ValidacionResolucionError } from '@domain/entities/resolucion-contexto.entity';
+import { catchError, defer, Observable, switchMap, throwError } from 'rxjs';
+import {
+  MINIMO_SOLICITUDES_CONDICION,
+  MarcaSolicitud,
+  RegistroCartaError,
+  ResultadoPleno,
+  SubidaArchivoError,
+  ValidacionResolucionError,
+  exigeSolicitudes,
+  solicitudDeMarca,
+} from '@domain/entities/resolucion-contexto.entity';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 
 /** Tamaño máximo de la carta: 10 MB (ayuda del cliente; el backend decide). */
 export const TAMANO_MAXIMO_CARTA_BYTES = 10 * 1024 * 1024;
+
+/** Mismo texto que el 409 del backend (`carta-firmada-rules.ts`). */
+export const MENSAJE_SOLICITUDES_MINIMAS = `La carta «aprobado con condición» exige al menos ${MINIMO_SOLICITUDES_CONDICION} solicitud de documento (corregir o agregar).`;
 
 export interface SubirCartaEntrada {
   convocatoriaId: string;
@@ -13,6 +25,10 @@ export interface SubirCartaEntrada {
   /** true si la convocatoria ya tiene carta vigente: el reemplazo exige motivo. */
   hayCartaVigente: boolean;
   motivoReemplazo?: string;
+  /** Resultado del pleno que entrega el backend: decide si la carta lleva solicitudes. */
+  resultado: ResultadoPleno | null;
+  /** Marcas de la Secretaría; solo se envían con «aprobado con condición». */
+  solicitudes?: readonly MarcaSolicitud[];
 }
 
 /** Ayuda de validación del archivo: solo PDF y como máximo 10 MB. Devuelve el mensaje o null. */
@@ -24,9 +40,21 @@ export function validarArchivoCarta(archivo: Pick<File, 'name' | 'type' | 'size'
   return null;
 }
 
+/** Ayuda de validación de las solicitudes. Devuelve el mensaje o null. */
+export function validarSolicitudesCarta(
+  resultado: ResultadoPleno | null,
+  cantidad: number,
+): string | null {
+  return exigeSolicitudes(resultado) && cantidad < MINIMO_SOLICITUDES_CONDICION
+    ? MENSAJE_SOLICITUDES_MINIMAS
+    : null;
+}
+
 /**
  * Subida de la carta en tres pasos: upload-url → PUT a S3 → POST cartas.
  * Si un paso falla, los siguientes no se ejecutan (nada se registra sin el archivo subido).
+ * Un reintento repite los tres pasos. El fallo del PUT y el del registro se distinguen por la clase
+ * del error.
  */
 @Injectable({ providedIn: 'root' })
 export class SubirCartaFirmadaUseCase {
@@ -44,15 +72,29 @@ export class SubirCartaFirmadaUseCase {
         );
       }
 
+      const marcas = entrada.solicitudes ?? [];
+      const errorSolicitudes = validarSolicitudesCarta(entrada.resultado, marcas.length);
+      if (errorSolicitudes) {
+        return throwError(() => new ValidacionResolucionError(errorSolicitudes));
+      }
+
       const { convocatoriaId, convocatoriaProtocoloId, archivo } = entrada;
       return this.port.solicitarSubida(convocatoriaId, convocatoriaProtocoloId).pipe(
         switchMap((subida) =>
           this.port.subirArchivo(subida.uploadUrl, archivo).pipe(
+            catchError((causa: unknown) => throwError(() => new SubidaArchivoError(causa))),
             switchMap(() =>
-              this.port.registrarCarta(convocatoriaId, convocatoriaProtocoloId, {
-                claveArchivo: subida.claveArchivo,
-                ...(entrada.hayCartaVigente ? { motivoReemplazo: motivo } : {}),
-              }),
+              this.port
+                .registrarCarta(convocatoriaId, convocatoriaProtocoloId, {
+                  claveArchivo: subida.claveArchivo,
+                  ...(entrada.hayCartaVigente ? { motivoReemplazo: motivo } : {}),
+                  ...(exigeSolicitudes(entrada.resultado)
+                    ? { solicitudes: marcas.map(solicitudDeMarca) }
+                    : {}),
+                })
+                .pipe(
+                  catchError((causa: unknown) => throwError(() => new RegistroCartaError(causa))),
+                ),
             ),
           ),
         ),

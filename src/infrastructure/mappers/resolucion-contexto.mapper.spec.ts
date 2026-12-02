@@ -1,13 +1,22 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ConvocatoriaApi,
   MENSAJE_INESPERADO,
-  MENSAJE_SIN_CONEXION,
   MENSAJE_SIN_PERMISO,
+  MENSAJE_REGISTRO_SIN_CONFIRMAR,
+  PREFIJO_REGISTRO_FALLIDO,
   desenvolver,
   mapConvocatoriasContexto,
   mensajeDeErrorResolucion,
 } from './resolucion-contexto.mapper';
-import { EstadoResultado, ValidacionResolucionError } from '@domain/entities/resolucion-contexto.entity';
+import {
+  EstadoResultado,
+  MENSAJE_SUBIDA_ARCHIVO,
+  RegistroCartaError,
+  SubidaArchivoError,
+  ValidacionResolucionError,
+} from '@domain/entities/resolucion-contexto.entity';
+import { cuerpoErrorBackend } from '@features/resolutions/testing/api-error.testing';
 
 const convocatoriaBase: ConvocatoriaApi = {
   convocatoriaId: '11111111-1111-4111-8111-111111111111',
@@ -103,33 +112,44 @@ describe('desenvolver', () => {
   });
 });
 
+// Los errores de la API (400, 403, 404, 409, 500 y 0) se prueban con el ErrorInterceptor real en
+// resolucion-contexto.adapter.spec.ts. Aquí quedan los errores que no pasan por el interceptor.
 describe('mensajeDeErrorResolucion', () => {
-  it('400, 404 y 409 muestran el texto del backend tal cual', () => {
-    expect(mensajeDeErrorResolucion({ status: 404, error: { message: 'Protocolo no encontrado.' } })).toBe(
-      'Protocolo no encontrado.',
-    );
-    expect(mensajeDeErrorResolucion({ status: 400, error: { message: 'ID de protocolo inválido' } })).toBe(
-      'ID de protocolo inválido',
-    );
-    expect(
-      mensajeDeErrorResolucion({ status: 409, error: { message: ['Primera línea.', 'Segunda línea.'] } }),
-    ).toBe('Primera línea. Segunda línea.');
-  });
+  const crudo = (status: number, body: unknown) => new HttpErrorResponse({ status, error: body });
 
-  it('403 usa el mensaje de permiso, sin importar el cuerpo', () => {
-    expect(mensajeDeErrorResolucion({ status: 403, error: { message: 'Forbidden resource' } })).toBe(
+  it('HttpErrorResponse sin procesar: 409 muestra body.error.message y 403 el mensaje de permiso', () => {
+    expect(mensajeDeErrorResolucion(crudo(409, cuerpoErrorBackend(409, 'La convocatoria fue cancelada.')))).toBe(
+      'La convocatoria fue cancelada.',
+    );
+    expect(mensajeDeErrorResolucion(crudo(403, cuerpoErrorBackend(403, 'Forbidden resource')))).toBe(
       MENSAJE_SIN_PERMISO,
     );
   });
 
-  it('status 0 es error de red con mensaje propio', () => {
-    expect(mensajeDeErrorResolucion({ status: 0 })).toBe(MENSAJE_SIN_CONEXION);
+  it('un 400 sin cuerpo legible, un 500 o un valor vacío caen al mensaje genérico', () => {
+    expect(mensajeDeErrorResolucion(crudo(400, null))).toBe(MENSAJE_INESPERADO);
+    expect(mensajeDeErrorResolucion(crudo(500, cuerpoErrorBackend(500, 'stack interno')))).toBe(MENSAJE_INESPERADO);
+    expect(mensajeDeErrorResolucion(null)).toBe(MENSAJE_INESPERADO);
   });
 
-  it('un 500 o un cuerpo sin mensaje cae al mensaje genérico', () => {
-    expect(mensajeDeErrorResolucion({ status: 500, error: { message: 'stack interno' } })).toBe(MENSAJE_INESPERADO);
-    expect(mensajeDeErrorResolucion({ status: 400, error: {} })).toBe(MENSAJE_INESPERADO);
-    expect(mensajeDeErrorResolucion(null)).toBe(MENSAJE_INESPERADO);
+  it('un fallo del PUT al almacenamiento muestra el mensaje de subida, sea cual sea su código', () => {
+    for (const status of [0, 400, 403, 500]) {
+      expect(mensajeDeErrorResolucion(new SubidaArchivoError(crudo(status, '<Error/>')))).toBe(
+        MENSAJE_SUBIDA_ARCHIVO,
+      );
+    }
+  });
+
+  it('un fallo del registro con 409 antepone que el archivo se subió; con 500 no afirma nada', () => {
+    expect(
+      mensajeDeErrorResolucion(
+        new RegistroCartaError(crudo(409, cuerpoErrorBackend(409, 'La convocatoria fue cancelada.'))),
+      ),
+    ).toBe(`${PREFIJO_REGISTRO_FALLIDO}La convocatoria fue cancelada.`);
+    expect(
+      mensajeDeErrorResolucion(new RegistroCartaError(crudo(500, cuerpoErrorBackend(500, 'stack interno')))),
+    ).toBe(MENSAJE_REGISTRO_SIN_CONFIRMAR);
+    expect(PREFIJO_REGISTRO_FALLIDO).toBe('El archivo se subió, pero la carta no se registró: ');
   });
 
   it('un error de validación de ayuda muestra su propio mensaje', () => {

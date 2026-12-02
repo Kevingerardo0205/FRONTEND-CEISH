@@ -2,6 +2,7 @@ import { Observable } from 'rxjs';
 import {
   CartaVersion,
   ConvocatoriaContexto,
+  OpcionesSolicitud,
   RegistrarCartaBody,
   SubidaCarta,
 } from '../entities/resolucion-contexto.entity';
@@ -14,6 +15,11 @@ export abstract class IResolucionContextoPort {
   abstract solicitarSubida(convocatoriaId: string, convocatoriaProtocoloId: string): Observable<SubidaCarta>;
   /** PUT a la URL firmada, sin token de la sesión y con Content-Type application/pdf. */
   abstract subirArchivo(uploadUrl: string, archivo: File): Observable<void>;
+  /** GET …/cartas/solicitudes-opciones: documentos que se pueden pedir con la carta «aprobado con condición». */
+  abstract obtenerOpcionesSolicitud(
+    convocatoriaId: string,
+    convocatoriaProtocoloId: string,
+  ): Observable<OpcionesSolicitud>;
   /** POST …/cartas: registra la versión subida. */
   abstract registrarCarta(
     convocatoriaId: string,

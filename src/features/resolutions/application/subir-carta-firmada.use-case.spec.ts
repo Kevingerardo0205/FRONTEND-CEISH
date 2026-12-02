@@ -1,8 +1,14 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
-import { ValidacionResolucionError } from '@domain/entities/resolucion-contexto.entity';
 import {
+  RegistroCartaError,
+  SubidaArchivoError,
+  ValidacionResolucionError,
+} from '@domain/entities/resolucion-contexto.entity';
+import {
+  MENSAJE_SOLICITUDES_MINIMAS,
   SubirCartaEntrada,
   SubirCartaFirmadaUseCase,
   TAMANO_MAXIMO_CARTA_BYTES,
@@ -24,6 +30,7 @@ function entrada(overrides: Partial<SubirCartaEntrada> = {}): SubirCartaEntrada 
     convocatoriaProtocoloId: CP,
     archivo: pdf(),
     hayCartaVigente: false,
+    resultado: 'APROBADO_DEFINITIVO',
     ...overrides,
   };
 }
@@ -144,18 +151,80 @@ describe('SubirCartaFirmadaUseCase', () => {
     expect(port.registrarCarta).not.toHaveBeenCalled();
   });
 
-  it('si el PUT falla no registra la carta', () => {
-    port.subirArchivo.and.returnValue(throwError(() => ({ status: 0 })));
+  it('si el PUT falla no registra la carta y lo marca como fallo de subida, con su causa', () => {
+    const causa = new HttpErrorResponse({ status: 403 });
+    port.subirArchivo.and.returnValue(throwError(() => causa));
     let error: unknown;
     useCase.execute(entrada()).subscribe({ error: (e) => (error = e) });
-    expect(error).toEqual({ status: 0 });
+    expect(error).toEqual(jasmine.any(SubidaArchivoError));
+    expect((error as SubidaArchivoError).causa).toBe(causa);
     expect(port.registrarCarta).not.toHaveBeenCalled();
   });
 
-  it('si el registro falla, el error llega al llamador', () => {
-    port.registrarCarta.and.returnValue(throwError(() => ({ status: 400 })));
+  it('si el registro falla lo marca como fallo de registro, con su causa, distinto del fallo de subida', () => {
+    const causa = Object.assign(new Error('La convocatoria fue cancelada.'), { status: 409 });
+    port.registrarCarta.and.returnValue(throwError(() => causa));
     let error: unknown;
     useCase.execute(entrada()).subscribe({ error: (e) => (error = e) });
-    expect(error).toEqual({ status: 400 });
+    expect(error).toEqual(jasmine.any(RegistroCartaError));
+    expect(error).not.toEqual(jasmine.any(SubidaArchivoError));
+    expect((error as RegistroCartaError).causa).toBe(causa);
+  });
+
+  it('un reintento tras el fallo del registro repite los tres pasos', () => {
+    port.registrarCarta.and.returnValues(throwError(() => ({ status: 500 })), of(undefined));
+    const subida = useCase.execute(entrada());
+    subida.subscribe({ error: () => undefined });
+    subida.subscribe();
+    expect(port.solicitarSubida).toHaveBeenCalledTimes(2);
+    expect(port.subirArchivo).toHaveBeenCalledTimes(2);
+    expect(port.registrarCarta).toHaveBeenCalledTimes(2);
+  });
+
+  it('con condición y sin solicitudes no llama a nada', () => {
+    for (const solicitudes of [undefined, []]) {
+      let error: unknown;
+      useCase
+        .execute(entrada({ resultado: 'APROBADO_CON_CONDICION', solicitudes }))
+        .subscribe({ error: (e) => (error = e) });
+      expect(error).toEqual(jasmine.any(ValidacionResolucionError));
+      expect((error as Error).message).toBe(MENSAJE_SOLICITUDES_MINIMAS);
+    }
+    expect(port.solicitarSubida).not.toHaveBeenCalled();
+    expect(port.subirArchivo).not.toHaveBeenCalled();
+    expect(port.registrarCarta).not.toHaveBeenCalled();
+  });
+
+  it('con condición envía el cuerpo exacto: cada id en la clave de su tipo y ninguna otra', () => {
+    useCase
+      .execute(
+        entrada({
+          resultado: 'APROBADO_CON_CONDICION',
+          solicitudes: [
+            { tipo: 'CORREGIR', id: 11 },
+            { tipo: 'AGREGAR', id: 4 },
+          ],
+        }),
+      )
+      .subscribe();
+    const cuerpo = port.registrarCarta.calls.mostRecent().args[2];
+    // JSON: es lo que viaja. Una clave sobrante con undefined o null también se detecta con toEqual.
+    expect(JSON.parse(JSON.stringify(cuerpo))).toEqual({
+      claveArchivo: 'cartas/7/v1/x.pdf',
+      solicitudes: [
+        { tipo: 'CORREGIR', requisitoId: 11 },
+        { tipo: 'AGREGAR', tipoDocumentoId: 4 },
+      ],
+    });
+    expect(Object.keys(cuerpo.solicitudes![0])).toEqual(['tipo', 'requisitoId']);
+    expect(Object.keys(cuerpo.solicitudes![1])).toEqual(['tipo', 'tipoDocumentoId']);
+  });
+
+  it('con otro resultado no envía la clave solicitudes, aunque haya marcas', () => {
+    for (const resultado of ['APROBADO_DEFINITIVO', 'NO_APROBADO', null] as const) {
+      useCase.execute(entrada({ resultado, solicitudes: [{ tipo: 'CORREGIR', id: 11 }] })).subscribe();
+      expect('solicitudes' in port.registrarCarta.calls.mostRecent().args[2]).toBeFalse();
+    }
+    expect(port.registrarCarta).toHaveBeenCalledTimes(3);
   });
 });
