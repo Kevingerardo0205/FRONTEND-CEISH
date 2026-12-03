@@ -8,7 +8,10 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
-import { gestionadoPorFlujoNuevo } from '@domain/entities/resolucion-contexto.entity';
+import {
+  EstadoResultado,
+  gestionadoPorFlujoNuevo,
+} from '@domain/entities/resolucion-contexto.entity';
 import { LoadPendingResolutionsUseCase } from '../../../application/load-pending-resolutions.use-case';
 import { LoadProtocolByIdUseCase } from '../../../../protocols/application/use-cases/load-protocol-by-id.use-case';
 import { LoadResolutionInsumosUseCase } from '../../../application/load-resolution-insumos.use-case';
@@ -128,6 +131,46 @@ import { ConflictDialogComponent } from '@shared/components/conflict-dialog/conf
           }}</span>
         </div>
 
+        <section class="datos-card content-card shadow-soft p-4 mb-4 animate-slide-up">
+          <header class="datos-header">
+            <mat-icon>assignment</mat-icon>
+            <h4 class="m-0 datos-title">1 · Datos de la resolución</h4>
+          </header>
+          <div class="datos-grid">
+            <div class="datos-field">
+              <span class="datos-label">Tipo</span>
+              <div class="datos-readonly">{{ tipoResolucionLabel() }}</div>
+            </div>
+            <div class="datos-field">
+              <span class="datos-label">Vigencia</span>
+              <div class="datos-readonly">1 año calendario</div>
+            </div>
+            <div class="datos-field">
+              <label class="datos-label" for="informes-avance">Informes de avance</label>
+              <span
+                class="d-block"
+                [matTooltip]="
+                  estadoResultadoCtx() !== 'CALCULADO'
+                    ? 'Todos los evaluadores deben haber emitido dictamen de aprobado'
+                    : ''
+                "
+              >
+                <select
+                  id="informes-avance"
+                  class="datos-select"
+                  [disabled]="estadoResultadoCtx() !== 'CALCULADO'"
+                  [value]="periodicidadSeleccionada()"
+                  (change)="onPeriodicidadChange($event)"
+                >
+                  <option value="Cada 3 meses">Cada 3 meses</option>
+                  <option value="Cada 6 meses">Cada 6 meses</option>
+                  <option value="Anual">Anual</option>
+                </select>
+              </span>
+            </div>
+          </div>
+        </section>
+
         <div class="generator-layout animate-slide-up">
           @if (resueltoEnEtapa()) {
             <p role="status" class="small text-muted">
@@ -140,6 +183,7 @@ import { ConflictDialogComponent } from '@shared/components/conflict-dialog/conf
             #resForm
             [protocol]="selectedProtocol()"
             [isSubmitting]="isSubmitting()"
+            [estadoResultado]="estadoResultadoCtx()"
             (onEmit)="onGenerate($event)"
           >
           </app-resolution-form>
@@ -261,6 +305,58 @@ import { ConflictDialogComponent } from '@shared/components/conflict-dialog/conf
           width: 20px;
           height: 20px;
           flex-shrink: 0;
+        }
+      }
+
+      .datos-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border-bottom: 1px solid #f1f5f9;
+        padding-bottom: 8px;
+        margin-bottom: 16px;
+        mat-icon {
+          color: #64748b;
+        }
+      }
+      .datos-title {
+        font-size: 0.95rem;
+        font-weight: 800;
+        color: #1e293b;
+      }
+      .datos-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .datos-label {
+        display: block;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #475569;
+        margin-bottom: 6px;
+        text-transform: uppercase;
+      }
+      .datos-readonly {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 0.9rem;
+        color: #334155;
+      }
+      .datos-select {
+        width: 100%;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 0.9rem;
+        color: #334155;
+        background: white;
+        &:disabled {
+          background: #f1f5f9;
+          color: #94a3b8;
+          cursor: not-allowed;
         }
       }
 
@@ -470,6 +566,11 @@ export class ResolutionGeneratorPage implements OnInit {
   evaluationsList = signal<EvaluationEntity[]>([]);
   /** EP7: si la etapa Resolución gestiona el protocolo, el dictamen se emite desde ella (flujo viejo oculto). */
   resueltoEnEtapa = signal(false);
+  /** Estado del resultado del pleno de la convocatoria más reciente (lista[0]). */
+  estadoResultadoCtx = signal<EstadoResultado | null>(null);
+  /** Resultado calculado por el backend (solo lectura en la sección "Datos de la resolución"). */
+  tipoResolucionCtx = signal<string | null>(null);
+  periodicidadSeleccionada = signal<string>('Anual');
 
   ngOnInit() {
     this.route.queryParams.subscribe((params) => {
@@ -505,8 +606,14 @@ export class ResolutionGeneratorPage implements OnInit {
   onSelectProtocol(protocol: ProtocolEntity) {
     this.selectedProtocol.set(protocol);
     this.resueltoEnEtapa.set(false);
+    this.estadoResultadoCtx.set(null);
+    this.tipoResolucionCtx.set(null);
     this.resolucionContexto.obtenerContexto(String(protocol.id)).subscribe({
-      next: (lista) => this.resueltoEnEtapa.set(gestionadoPorFlujoNuevo(lista)),
+      next: (lista) => {
+        this.resueltoEnEtapa.set(gestionadoPorFlujoNuevo(lista));
+        this.estadoResultadoCtx.set(lista[0]?.estadoResultado ?? null);
+        this.tipoResolucionCtx.set(lista[0]?.resultadoCalculado ?? null);
+      },
       // Sin contexto no se puede decidir: el flujo viejo sigue como estaba.
       error: () => this.resueltoEnEtapa.set(false),
     });
@@ -520,6 +627,20 @@ export class ResolutionGeneratorPage implements OnInit {
         this.evaluationsList.set([]);
       },
     });
+  }
+
+  onPeriodicidadChange(event: Event) {
+    this.periodicidadSeleccionada.set((event.target as HTMLSelectElement).value);
+  }
+
+  tipoResolucionLabel(): string {
+    const labels: Record<string, string> = {
+      APROBADO_DEFINITIVO: 'Aprobado definitivo',
+      APROBADO_CON_CONDICION: 'Aprobado con condición',
+      NO_APROBADO: 'No aprobado',
+    };
+    const tipo = this.tipoResolucionCtx();
+    return tipo ? (labels[tipo] ?? tipo) : '—';
   }
 
   onClearSelection() {
