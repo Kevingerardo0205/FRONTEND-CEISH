@@ -9,6 +9,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ProtocolEntity } from '@domain/entities/protocol.entity';
+import { EstadoResultado } from '@domain/entities/resolucion-contexto.entity';
 
 export interface ResolutionFormValue {
   resolutionTypeId: number;
@@ -123,17 +124,26 @@ export interface EmitResolutionEvent {
             />
           </div>
 
-          <button
-            type="button"
-            mat-flat-button
-            color="primary"
-            class="w-100 py-2"
-            [disabled]="form.invalid || isSubmitting"
-            (click)="onSubmit()"
+          <span
+            class="d-block w-100"
+            [matTooltip]="
+              estadoResultado !== 'CALCULADO'
+                ? 'Todos los evaluadores deben haber emitido dictamen de aprobado'
+                : ''
+            "
           >
-            <mat-icon *ngIf="!isSubmitting">draw</mat-icon>
-            <span>{{ isSubmitting ? 'Procesando...' : 'Emitir y Notificar' }}</span>
-          </button>
+            <button
+              type="button"
+              mat-flat-button
+              color="primary"
+              class="w-100 py-2"
+              [disabled]="form.invalid || isSubmitting || estadoResultado !== 'CALCULADO'"
+              (click)="onSubmit()"
+            >
+              <mat-icon *ngIf="!isSubmitting">draw</mat-icon>
+              <span>{{ isSubmitting ? 'Procesando...' : 'Emitir y Notificar' }}</span>
+            </button>
+          </span>
         </div>
       </div>
 
@@ -172,6 +182,7 @@ export interface EmitResolutionEvent {
 
           <!-- Campos de Vigencia y Seguimiento (Ocultar si es Rechazado) -->
           <ng-container *ngIf="form.get('resolutionTypeId')?.value !== 3">
+            @if (estadoResultado !== 'CALCULADO') {
             <div class="mb-3">
               <label
                 class="field-label"
@@ -198,6 +209,7 @@ export interface EmitResolutionEvent {
                 >
               </mat-form-field>
             </div>
+            }
 
             <div class="mb-3">
               <label
@@ -336,6 +348,8 @@ export interface EmitResolutionEvent {
 export class ResolutionFormComponent implements OnInit {
   @Input() protocol!: ProtocolEntity | null;
   @Input() isSubmitting = false;
+  /** Estado del resultado del pleno: solo CALCULADO habilita la emisión. */
+  @Input() estadoResultado: EstadoResultado | null = null;
   @Output() onEmit = new EventEmitter<EmitResolutionEvent>();
 
   selectedFile = signal<File | null>(null);
