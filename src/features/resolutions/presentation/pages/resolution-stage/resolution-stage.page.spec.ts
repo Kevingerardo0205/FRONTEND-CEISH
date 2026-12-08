@@ -544,7 +544,29 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     expect(dialogo(fixture)).not.toBeNull();
   });
 
-  it('otro resultado: sin casillas, sin pedir opciones, sin confirmación y sin la clave solicitudes', () => {
+  it('APROBADO_DEFINITIVO: sin casillas, sin confirmación, sin solicitudes y con followUpPeriodDays', () => {
+    const { fixture, port } = montar(
+      of([condicion({ resultado: 'APROBADO_DEFINITIVO', anexoEsperado: 'ANEXO_13' })]),
+      'SECRETARIA',
+    );
+    expect(buscar(fixture, '[data-testid="solicitudes"]')).toBeNull();
+    expect(port.obtenerOpcionesSolicitud).not.toHaveBeenCalled();
+    elegirArchivo(fixture);
+    const select = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="select-periodicidad"]',
+    ) as HTMLSelectElement;
+    select.value = '180';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    enviar(fixture);
+    expect(dialogo(fixture)).toBeNull();
+    expect(port.registrarCarta).toHaveBeenCalledOnceWith(CONV, CP, {
+      claveArchivo: 'cartas/7/v1/x.pdf',
+      followUpPeriodDays: 180,
+    });
+  });
+
+  it('NO_APROBADO: sin casillas, sin pedir opciones, sin confirmación y sin la clave solicitudes', () => {
     const { fixture, port } = montar(
       of([condicion({ resultado: 'NO_APROBADO', anexoEsperado: 'ANEXO_13' })]),
       'SECRETARIA',

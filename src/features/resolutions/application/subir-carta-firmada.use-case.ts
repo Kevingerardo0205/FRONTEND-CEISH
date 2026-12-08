@@ -94,7 +94,9 @@ export class SubirCartaFirmadaUseCase {
                     ? { solicitudes: marcas.map(solicitudDeMarca) }
                     : {}),
                   // TSK-016-SG01b: solo con APROBADO_DEFINITIVO y cuando el valor está presente.
-                  ...(entrada.resultado === 'APROBADO_DEFINITIVO' && entrada.followUpPeriodDays != null
+                  ...(entrada.resultado === 'APROBADO_DEFINITIVO' &&
+                  entrada.followUpPeriodDays !== null &&
+                  entrada.followUpPeriodDays !== undefined
                     ? { followUpPeriodDays: entrada.followUpPeriodDays }
                     : {}),
                 })
