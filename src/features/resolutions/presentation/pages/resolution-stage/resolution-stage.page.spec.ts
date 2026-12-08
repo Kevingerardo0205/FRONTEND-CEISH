@@ -19,6 +19,7 @@ import { MENSAJE_SOLICITUDES_MINIMAS } from '../../../application/subir-carta-fi
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import {
   AVISO_INMUTABLE,
+  AVISO_PERIODICIDAD_REQUERIDA,
   ResolutionStagePage,
   SIN_SESION_PLENO,
   TEXTO_LEGACY,
@@ -543,9 +544,31 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     expect(dialogo(fixture)).not.toBeNull();
   });
 
-  it('otro resultado: sin casillas, sin pedir opciones, sin confirmación y sin la clave solicitudes', () => {
+  it('APROBADO_DEFINITIVO: sin casillas, sin confirmación, sin solicitudes y con followUpPeriodDays', () => {
     const { fixture, port } = montar(
       of([condicion({ resultado: 'APROBADO_DEFINITIVO', anexoEsperado: 'ANEXO_13' })]),
+      'SECRETARIA',
+    );
+    expect(buscar(fixture, '[data-testid="solicitudes"]')).toBeNull();
+    expect(port.obtenerOpcionesSolicitud).not.toHaveBeenCalled();
+    elegirArchivo(fixture);
+    const select = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="select-periodicidad"]',
+    ) as HTMLSelectElement;
+    select.value = '180';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    enviar(fixture);
+    expect(dialogo(fixture)).toBeNull();
+    expect(port.registrarCarta).toHaveBeenCalledOnceWith(CONV, CP, {
+      claveArchivo: 'cartas/7/v1/x.pdf',
+      followUpPeriodDays: 180,
+    });
+  });
+
+  it('NO_APROBADO: sin casillas, sin pedir opciones, sin confirmación y sin la clave solicitudes', () => {
+    const { fixture, port } = montar(
+      of([condicion({ resultado: 'NO_APROBADO', anexoEsperado: 'ANEXO_13' })]),
       'SECRETARIA',
     );
     expect(buscar(fixture, '[data-testid="solicitudes"]')).toBeNull();
@@ -733,5 +756,61 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     fixture.detectChanges();
     expect(texto(fixture)).not.toContain('Documento de otro protocolo');
     expect(texto(fixture)).toContain('Protocolo de investigación');
+  });
+});
+
+// TSK-016-SG01b — periodicidad de seguimiento
+describe('ResolutionStagePage periodicidad de seguimiento (TSK-016-SG01b)', () => {
+  it('SG01b-P-01: APROBADO_DEFINITIVO muestra el bloque de periodicidad con el select', () => {
+    const { fixture } = montar(
+      of([convocatoria({ puedeSubirCarta: true, resultado: 'APROBADO_DEFINITIVO', anexoEsperado: 'ANEXO_13' })]),
+      'SECRETARIA',
+    );
+    expect(existe(fixture, '[data-testid="bloque-periodicidad"]')).toBeTrue();
+    expect(existe(fixture, '[data-testid="select-periodicidad"]')).toBeTrue();
+    expect(existe(fixture, '[data-testid="vigencia-fija"]')).toBeTrue();
+    expect(texto(fixture)).toContain('1 año calendario');
+  });
+
+  for (const resultado of ['APROBADO_CON_CONDICION', 'NO_APROBADO', null] as const) {
+    it(`SG01b-P-02: resultado distinto de APROBADO_DEFINITIVO NO muestra el bloque de periodicidad (${String(resultado)})`, () => {
+      const { fixture } = montar(
+        of([
+          convocatoria({
+            puedeSubirCarta: true,
+            resultado,
+            anexoEsperado: 'ANEXO_13',
+          }),
+        ]),
+        'SECRETARIA',
+      );
+      expect(existe(fixture, '[data-testid="bloque-periodicidad"]'))
+        .withContext(`resultado=${String(resultado)}`)
+        .toBeFalse();
+    });
+  }
+
+  it('SG01b-P-03: APROBADO_DEFINITIVO sin periodicidad muestra aviso y deshabilita el botón', () => {
+    const { fixture } = montar(
+      of([convocatoria({ puedeSubirCarta: true, resultado: 'APROBADO_DEFINITIVO', anexoEsperado: 'ANEXO_13' })]),
+      'SECRETARIA',
+    );
+    // Aviso visible antes de elegir
+    expect(existe(fixture, '[data-testid="aviso-periodicidad"]')).toBeTrue();
+    expect(texto(fixture)).toContain(AVISO_PERIODICIDAD_REQUERIDA);
+
+    // Botón deshabilitado mientras no hay selección
+    const boton = (fixture.nativeElement as HTMLElement).querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(boton.disabled).toBeTrue();
+
+    // Simula elegir 180 días
+    const select = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="select-periodicidad"]') as HTMLSelectElement;
+    select.value = '180';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    // Aviso desaparece y botón se habilita
+    expect(existe(fixture, '[data-testid="aviso-periodicidad"]')).toBeFalse();
+    expect(boton.disabled).toBeFalse();
   });
 });
