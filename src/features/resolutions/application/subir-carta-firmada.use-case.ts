@@ -25,10 +25,12 @@ export interface SubirCartaEntrada {
   /** true si la convocatoria ya tiene carta vigente: el reemplazo exige motivo. */
   hayCartaVigente: boolean;
   motivoReemplazo?: string;
-  /** Resultado del pleno que entrega el backend: decide si la carta lleva solicitudes. */
+  /** Resultado del pleno que entrega el backend: decide si la carta lleva solicitudes y la periodicidad. */
   resultado: ResultadoPleno | null;
   /** Marcas de la Secretaría; solo se envían con «aprobado con condición». */
   solicitudes?: readonly MarcaSolicitud[];
+  /** TSK-016-SG01b: periodicidad de seguimiento (90, 180 o 365). Solo se envía con APROBADO_DEFINITIVO. */
+  followUpPeriodDays?: number | null;
 }
 
 /** Ayuda de validación del archivo: solo PDF y como máximo 10 MB. Devuelve el mensaje o null. */
@@ -90,6 +92,10 @@ export class SubirCartaFirmadaUseCase {
                   ...(entrada.hayCartaVigente ? { motivoReemplazo: motivo } : {}),
                   ...(exigeSolicitudes(entrada.resultado)
                     ? { solicitudes: marcas.map(solicitudDeMarca) }
+                    : {}),
+                  // TSK-016-SG01b: solo con APROBADO_DEFINITIVO y cuando el valor está presente.
+                  ...(entrada.resultado === 'APROBADO_DEFINITIVO' && entrada.followUpPeriodDays != null
+                    ? { followUpPeriodDays: entrada.followUpPeriodDays }
                     : {}),
                 })
                 .pipe(

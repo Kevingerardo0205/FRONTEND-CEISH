@@ -120,6 +120,17 @@ export function exigeSolicitudes(resultado: ResultadoPleno | null): boolean {
 }
 
 /**
+ * TSK-016-SG01b (RF-15.1 v1.7.28): periodicidades de seguimiento admitidas en la carta de
+ * aprobación definitiva. Valores que acepta el backend (90, 180, 365). Se usan en el desplegable de
+ * la etapa Resolución y en el caso de uso para decidir si incluir el campo en el cuerpo.
+ */
+export const PERIODOS_SEGUIMIENTO = [
+  { dias: 90, etiqueta: 'Cada 3 meses' },
+  { dias: 180, etiqueta: 'Cada 6 meses' },
+  { dias: 365, etiqueta: 'Anual' },
+] as const;
+
+/**
  * Mínimo de solicitudes de una carta «aprobado con condición». PROVISIONAL: pendiente de confirmar
  * con la Secretaría (backend spec-003 `spec.md:762` y `:791`). Es ayuda: la decisión es del backend.
  */
@@ -131,6 +142,8 @@ export interface RegistrarCartaBody {
   motivoReemplazo?: string;
   /** Solo con resultado «aprobado con condición». */
   solicitudes?: SolicitudRequisito[];
+  /** TSK-016-SG01b: solo con APROBADO_DEFINITIVO (90, 180 o 365). El backend lo admite como opcional. */
+  followUpPeriodDays?: number;
 }
 
 /**

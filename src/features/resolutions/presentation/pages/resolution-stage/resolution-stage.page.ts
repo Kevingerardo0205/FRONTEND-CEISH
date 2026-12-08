@@ -24,6 +24,7 @@ import {
   SubidaArchivoError,
   TipoSolicitud,
   exigeSolicitudes,
+  PERIODOS_SEGUIMIENTO,
 } from '@domain/entities/resolucion-contexto.entity';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import { mensajeDeErrorResolucion } from '@infrastructure/mappers/resolucion-contexto.mapper';
@@ -65,6 +66,8 @@ export const TEXTO_REEMPLAZO_NO_DISPONIBLE = 'El reemplazo de esta carta aún no
 export const TEXTO_CONFIRMACION =
   'Al registrar se crea una nueva versión del protocolo para su subsanación. Por ahora esta carta no se podrá reemplazar.';
 export const TEXTO_ERROR_OPCIONES = 'No se pudieron cargar los documentos que se pueden solicitar.';
+/** TSK-016-SG01b: aviso cuando falta elegir la periodicidad con APROBADO_DEFINITIVO. */
+export const AVISO_PERIODICIDAD_REQUERIDA = 'Elija la periodicidad de los informes de avance.';
 
 type EstadoCarga = 'cargando' | 'listo' | 'vacio' | 'error';
 
@@ -200,7 +203,40 @@ function convieneRecargar(error: unknown): boolean {
                         (reintentar)="cargarOpciones(c)"
                       />
                     }
-                    <button type="submit" class="resolucion-etapa__boton" [disabled]="ocupado()">
+                    @if (c.resultado === 'APROBADO_DEFINITIVO') {
+                      <fieldset class="resolucion-etapa__periodicidad" data-testid="bloque-periodicidad">
+                        <legend>Datos de seguimiento</legend>
+                        <div class="resolucion-etapa__dato-ro">
+                          <span class="resolucion-etapa__dato-label">Vigencia</span>
+                          <span data-testid="vigencia-fija">1 año calendario</span>
+                        </div>
+                        <label>
+                          Informes de avance
+                          <select
+                            class="resolucion-etapa__select"
+                            data-testid="select-periodicidad"
+                            [value]="followUpPeriodDays() ?? ''"
+                            (change)="onPeriodicidadChange($event)"
+                          >
+                            <option value="">— Seleccione —</option>
+                            @for (p of periodosDisponibles; track p.dias) {
+                              <option [value]="p.dias">{{ p.etiqueta }}</option>
+                            }
+                          </select>
+                        </label>
+                      </fieldset>
+                    }
+                    @if (c.resultado === 'APROBADO_DEFINITIVO' && followUpPeriodDays() === null) {
+                      <p class="resolucion-etapa__aviso-periodicidad" role="note" data-testid="aviso-periodicidad">
+                        {{ avisoPeriodicidadRequerida }}
+                      </p>
+                    }
+                    <button
+                      type="submit"
+                      class="resolucion-etapa__boton"
+                      [disabled]="ocupado() || (c.resultado === 'APROBADO_DEFINITIVO' && followUpPeriodDays() === null)"
+                      [attr.title]="c.resultado === 'APROBADO_DEFINITIVO' && followUpPeriodDays() === null ? avisoPeriodicidadRequerida : null"
+                    >
                       {{ ocupado() ? 'Subiendo…' : 'Subir carta' }}
                     </button>
                   </form>
@@ -359,6 +395,12 @@ export class ResolutionStagePage implements OnInit {
   readonly textoReemplazoNoDisponible = TEXTO_REEMPLAZO_NO_DISPONIBLE;
   readonly textoConfirmacion = TEXTO_CONFIRMACION;
 
+  /** TSK-016-SG01b: periodicidad seleccionada en días (null = sin selección). */
+  readonly followUpPeriodDays = signal<number | null>(null);
+  /** TSK-016-SG01b: opciones del desplegable, tomadas de la constante de dominio. */
+  readonly periodosDisponibles = PERIODOS_SEGUIMIENTO;
+  readonly avisoPeriodicidadRequerida = AVISO_PERIODICIDAD_REQUERIDA;
+
   ngOnInit(): void {
     const parent = this.route.parent;
     (parent?.paramMap ?? this.route.paramMap)
@@ -501,6 +543,7 @@ export class ResolutionStagePage implements OnInit {
         motivoReemplazo: this.motivoReemplazo.value,
         resultado: c.resultado,
         solicitudes: this.seleccion(),
+        followUpPeriodDays: this.followUpPeriodDays(),
       })
       .subscribe({
         next: () => {
@@ -528,6 +571,12 @@ export class ResolutionStagePage implements OnInit {
     ].filter((grupo) => grupo.nombres.length > 0);
   }
 
+  /** TSK-016-SG01b: actualiza la periodicidad elegida en el desplegable. */
+  onPeriodicidadChange(event: Event): void {
+    const valor = (event.target as HTMLSelectElement).value;
+    this.followUpPeriodDays.set(valor === '' ? null : Number(valor));
+  }
+
   private limpiarFormulario(): void {
     this.archivo = null;
     this.motivoReemplazo.reset('');
@@ -535,6 +584,7 @@ export class ResolutionStagePage implements OnInit {
     this.opciones.set(null);
     this.opcionesDe = '';
     this.confirmacion.set(null);
+    this.followUpPeriodDays.set(null);
   }
 
   descargarCarta(claveArchivo: string): void {
