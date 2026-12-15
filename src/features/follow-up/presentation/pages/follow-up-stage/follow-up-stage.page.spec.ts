@@ -1,0 +1,273 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { of, Subject, throwError } from 'rxjs';
+import { signal } from '@angular/core';
+
+import { ActiveRoleFacade } from '@features/shell/application/active-role.facade';
+import { IAgendaFollowUpPort } from '../../../domain/ports/IAgendaFollowUpPort';
+import { AgendaProtocolo, HitoSeguimiento } from '../../../domain/entities/agenda-protocolo.entity';
+import { ObtenerAgendaUseCase } from '../../../application/obtener-agenda.use-case';
+import { SubirInformeHitoUseCase, EventoSubida } from '../../../application/subir-informe-hito.use-case';
+import { FollowUpStagePage } from './follow-up-stage.page';
+
+const hitoBase: HitoSeguimiento = {
+  id: 'hito-1',
+  tipoHito: 'INFORME_INICIO',
+  numeroSecuencia: 1,
+  fechaVencimiento: '2026-06-01',
+  estado: 'PENDIENTE',
+  diasRestantes: 10,
+  informe: null,
+};
+
+const agendaFixture: AgendaProtocolo = {
+  protocolId: 'proto-1',
+  codigoCeish: 'CEISH-2026-001',
+  titulo: 'Estudio A',
+  fechaAprobacion: '2025-12-01',
+  fechaVencimientoAprobacion: '2027-12-01',
+  periodoSeguimientoDias: 90,
+  hitos: [hitoBase],
+};
+
+class MockObtenerAgenda {
+  execute = jasmine.createSpy('execute').and.returnValue(of(agendaFixture));
+}
+
+class MockSubirInforme {
+  execute = jasmine.createSpy('execute').and.returnValue(of({ tipo: 'completado' } as EventoSubida));
+}
+
+class MockPort extends IAgendaFollowUpPort {
+  obtenerAgenda = jasmine.createSpy();
+  solicitarSubidaInforme = jasmine.createSpy();
+  subirArchivo = jasmine.createSpy();
+  enviarInforme = jasmine.createSpy();
+}
+
+function makeActiveRoleFacade(role: string) {
+  return { activeRole: signal(role) };
+}
+
+function buildRoute(id = 'proto-1') {
+  return {
+    parent: {
+      paramMap: of(convertToParamMap({ id })),
+    },
+    paramMap: of(convertToParamMap({ id })),
+    snapshot: { paramMap: convertToParamMap({ id }) },
+  };
+}
+
+async function createFixture(role = 'INVESTIGADOR') {
+  await TestBed.configureTestingModule({
+    imports: [FollowUpStagePage],
+    providers: [
+      { provide: ActivatedRoute, useValue: buildRoute() },
+      { provide: ActiveRoleFacade, useValue: makeActiveRoleFacade(role) },
+      { provide: ObtenerAgendaUseCase, useClass: MockObtenerAgenda },
+      { provide: SubirInformeHitoUseCase, useClass: MockSubirInforme },
+      { provide: IAgendaFollowUpPort, useClass: MockPort },
+    ],
+  }).compileComponents();
+
+  const fixture = TestBed.createComponent(FollowUpStagePage);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  return fixture;
+}
+
+describe('FollowUpStagePage', () => {
+  it('muestra LoadingState mientras carga', async () => {
+    await TestBed.configureTestingModule({
+      imports: [FollowUpStagePage],
+      providers: [
+        { provide: ActivatedRoute, useValue: buildRoute() },
+        { provide: ActiveRoleFacade, useValue: makeActiveRoleFacade('INVESTIGADOR') },
+        {
+          provide: ObtenerAgendaUseCase,
+          useValue: { execute: () => new Subject() },
+        },
+        { provide: SubirInformeHitoUseCase, useClass: MockSubirInforme },
+        { provide: IAgendaFollowUpPort, useClass: MockPort },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(FollowUpStagePage);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+  });
+
+  it('muestra la lista de hitos tras cargar', async () => {
+    const fixture = await createFixture();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-loading-state')).toBeNull();
+    expect(el.querySelectorAll('.hito-card').length).toBe(1);
+    expect(el.textContent).toContain('Informe de inicio');
+  });
+
+  it('muestra ErrorState cuando la carga falla', async () => {
+    await TestBed.configureTestingModule({
+      imports: [FollowUpStagePage],
+      providers: [
+        { provide: ActivatedRoute, useValue: buildRoute() },
+        { provide: ActiveRoleFacade, useValue: makeActiveRoleFacade('INVESTIGADOR') },
+        {
+          provide: ObtenerAgendaUseCase,
+          useValue: { execute: () => throwError(() => new Error('error red')) },
+        },
+        { provide: SubirInformeHitoUseCase, useClass: MockSubirInforme },
+        { provide: IAgendaFollowUpPort, useClass: MockPort },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(FollowUpStagePage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-error-state')).not.toBeNull();
+  });
+
+  it('muestra EmptyState cuando no hay hitos', async () => {
+    await TestBed.configureTestingModule({
+      imports: [FollowUpStagePage],
+      providers: [
+        { provide: ActivatedRoute, useValue: buildRoute() },
+        { provide: ActiveRoleFacade, useValue: makeActiveRoleFacade('INVESTIGADOR') },
+        {
+          provide: ObtenerAgendaUseCase,
+          useValue: { execute: () => of({ ...agendaFixture, hitos: [] }) },
+        },
+        { provide: SubirInformeHitoUseCase, useClass: MockSubirInforme },
+        { provide: IAgendaFollowUpPort, useClass: MockPort },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(FollowUpStagePage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-empty-state')).not.toBeNull();
+  });
+
+  it('muestra el botón Subir solo con rol INVESTIGADOR y estado subible', async () => {
+    const fixture = await createFixture('INVESTIGADOR');
+    const el: HTMLElement = fixture.nativeElement;
+    const btn = el.querySelector<HTMLButtonElement>('.hito-card__accion button');
+    expect(btn).not.toBeNull();
+    expect(btn?.textContent?.trim()).toBe('Subir');
+  });
+
+  it('no muestra el botón Subir con rol SECRETARIA', async () => {
+    const fixture = await createFixture('SECRETARIA');
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.hito-card__accion')).toBeNull();
+  });
+
+  it('muestra recuadro ámbar con estado OBSERVADO y pronunciamiento OBSERVADO', async () => {
+    const hitoObservado: HitoSeguimiento = {
+      ...hitoBase,
+      estado: 'OBSERVADO',
+      informe: {
+        id: 'inf-1',
+        tipoDocumento: 'INFORME_INICIO',
+        fechaEntrega: '2026-01-15',
+        pronunciamiento: 'OBSERVADO',
+        fechaPronunciamiento: '2026-01-20',
+      },
+    };
+    const agenda: AgendaProtocolo = { ...agendaFixture, hitos: [hitoObservado] };
+
+    await TestBed.configureTestingModule({
+      imports: [FollowUpStagePage],
+      providers: [
+        { provide: ActivatedRoute, useValue: buildRoute() },
+        { provide: ActiveRoleFacade, useValue: makeActiveRoleFacade('INVESTIGADOR') },
+        { provide: ObtenerAgendaUseCase, useValue: { execute: () => of(agenda) } },
+        { provide: SubirInformeHitoUseCase, useClass: MockSubirInforme },
+        { provide: IAgendaFollowUpPort, useClass: MockPort },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(FollowUpStagePage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.hito-card__observacion')).not.toBeNull();
+    expect(el.querySelector('.hito-card__accion button')?.textContent?.trim()).toBe('Subir corrección');
+  });
+
+  it('recarga la agenda tras subida exitosa', async () => {
+    const obtenerSpy = jasmine.createSpy('execute').and.returnValue(of(agendaFixture));
+
+    await TestBed.configureTestingModule({
+      imports: [FollowUpStagePage],
+      providers: [
+        { provide: ActivatedRoute, useValue: buildRoute() },
+        { provide: ActiveRoleFacade, useValue: makeActiveRoleFacade('INVESTIGADOR') },
+        { provide: ObtenerAgendaUseCase, useValue: { execute: obtenerSpy } },
+        {
+          provide: SubirInformeHitoUseCase,
+          useValue: { execute: () => of({ tipo: 'completado' } as EventoSubida) },
+        },
+        { provide: IAgendaFollowUpPort, useClass: MockPort },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(FollowUpStagePage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const page = fixture.componentInstance;
+    const archivo = new File([new Uint8Array(1024)], 'informe.pdf', { type: 'application/pdf' });
+    page['subirHito'](hitoBase, archivo);
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(obtenerSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('muestra error role="alert" cuando la subida falla con 409', async () => {
+    const errorMsg = 'Ya hay un informe en revisión para este hito.';
+
+    await TestBed.configureTestingModule({
+      imports: [FollowUpStagePage],
+      providers: [
+        { provide: ActivatedRoute, useValue: buildRoute() },
+        { provide: ActiveRoleFacade, useValue: makeActiveRoleFacade('INVESTIGADOR') },
+        { provide: ObtenerAgendaUseCase, useValue: { execute: () => of(agendaFixture) } },
+        {
+          provide: SubirInformeHitoUseCase,
+          useValue: { execute: () => throwError(() => new Error(errorMsg)) },
+        },
+        { provide: IAgendaFollowUpPort, useClass: MockPort },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(FollowUpStagePage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const page = fixture.componentInstance;
+    const archivo = new File([new Uint8Array(1024)], 'informe.pdf', { type: 'application/pdf' });
+    page['subirHito'](hitoBase, archivo);
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const alertEl = el.querySelector('[role="alert"].hito-card__error');
+    expect(alertEl).not.toBeNull();
+    expect(alertEl?.textContent).toContain(errorMsg);
+  });
+});
