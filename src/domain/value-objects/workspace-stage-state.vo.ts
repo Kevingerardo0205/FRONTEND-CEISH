@@ -61,7 +61,7 @@ export function unavailableStageState(): WorkspaceStageState {
 const CLOSED_PROTOCOL_STATUS_CODES: readonly string[] = ['RECHAZADO', 'ARCHIVADO_VENCIMIENTO'];
 
 /** Etapas que todavía no existen como apartado con datos propios. */
-const UNAVAILABLE_STAGE_CODES: readonly StageCode[] = ['SEGUIMIENTO', 'RENOVACION'];
+const UNAVAILABLE_STAGE_CODES: readonly StageCode[] = ['RENOVACION'];
 
 /**
  * Estados de la barra «derivados de la etapa actual» (ep2c.md §3.4, decisión del 24/11/2026).
@@ -70,7 +70,7 @@ const UNAVAILABLE_STAGE_CODES: readonly StageCode[] = ['SEGUIMIENTO', 'RENOVACIO
  *
  * - Protocolo cerrado (RECHAZADO o ARCHIVADO_VENCIMIENTO): anteriores `COMPLETADA`, la etapa donde
  *   se detuvo `CERRADA`, posteriores `NO_APLICA`.
- * - En otro caso, SEGUIMIENTO y RENOVACION son `unavailable` y las demás: anteriores `COMPLETADA`,
+ * - En otro caso, RENOVACION es `unavailable` y las demás: anteriores `COMPLETADA`,
  *   actual `EN_CURSO`, posteriores `PENDIENTE`.
  */
 export function deriveStageStates(
@@ -99,9 +99,9 @@ export function deriveStageStates(
 
 /**
  * Etapa posterior a la actual del protocolo (ep2c §3.8, 24/11/2026): aún no se puede abrir.
- * Es `PENDIENTE`, o `unavailable` cuando además es posterior a la actual (SEGUIMIENTO y RENOVACION
- * antes de llegar a ellas). Sin etapa del backend no se bloquea nada; las etapas completadas, las
- * cerradas, las que no aplican y la actual no se bloquean.
+ * Es `PENDIENTE`, o `unavailable` cuando además es RENOVACION antes de llegar a ella.
+ * Sin etapa del backend no se bloquea nada; las etapas completadas, las cerradas, las que no aplican
+ * y la actual no se bloquean.
  */
 export function isStageNotReached(
   current: Stage | null,

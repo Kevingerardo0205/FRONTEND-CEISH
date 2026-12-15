@@ -84,6 +84,13 @@ export const ENDPOINTS = {
   SECRETARIA: {
     PENDIENTES: '/secretaria/pendientes', // spec-003 v1.5.2, RF-ALR.f.5 (?filtro=todos|vencidos|hoy|semana)
   },
+  FOLLOW_UP: {
+    SCHEDULE: (protocolId: string) => `/follow-up/protocols/${protocolId}/schedule`,
+    UPLOAD_URL: (protocolId: string, hitoId: string) =>
+      `/follow-up/protocols/${protocolId}/deliverables/${hitoId}/upload-url`,
+    SUBMIT: (protocolId: string, hitoId: string) =>
+      `/follow-up/protocols/${protocolId}/deliverables/${hitoId}/submit`,
+  },
   AI_ASSISTANT: '/ai-assistant/chat',
   AI_ASSISTANT_ALLOWED_ROLES: '/ai-assistant/allowed-roles',
   AI_ASSISTANT_ADMIN: {

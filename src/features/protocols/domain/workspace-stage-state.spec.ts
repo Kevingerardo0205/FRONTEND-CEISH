@@ -107,7 +107,7 @@ describe('deriveStageStates (ep2c §3.4, estados derivados de la etapa actual)',
       ASIGNACION: running,
       EVALUACION: pending,
       RESOLUCION: pending,
-      SEGUIMIENTO: unavailable,
+      SEGUIMIENTO: pending,
       RENOVACION: unavailable,
     });
   });
@@ -118,18 +118,18 @@ describe('deriveStageStates (ep2c §3.4, estados derivados de la etapa actual)',
       ASIGNACION: pending,
       EVALUACION: pending,
       RESOLUCION: pending,
-      SEGUIMIENTO: unavailable,
+      SEGUIMIENTO: pending,
       RENOVACION: unavailable,
     });
   });
 
-  it('SEGUIMIENTO y RENOVACION son no disponibles aunque sean la etapa actual', () => {
+  it('RENOVACION es no disponible; SEGUIMIENTO es EN_CURSO cuando es la etapa actual', () => {
     expect(deriveStageStates(stage('SEGUIMIENTO'), 'APROBADO')).toEqual({
       RECEPCION: done,
       ASIGNACION: done,
       EVALUACION: done,
       RESOLUCION: done,
-      SEGUIMIENTO: unavailable,
+      SEGUIMIENTO: running,
       RENOVACION: unavailable,
     });
     expect(deriveStageStates(stage('RENOVACION'), 'APROBADO')['RENOVACION']).toEqual(unavailable);

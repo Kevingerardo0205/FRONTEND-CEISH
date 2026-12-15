@@ -12,6 +12,10 @@ import {
 
 import { ProtocolWorkspaceComponent } from './presentation/pages/protocol-workspace/protocol-workspace.component';
 import { WORKSPACE_TAB_ROLES } from './domain/workspace-tab-roles';
+import { IAgendaFollowUpPort } from '../follow-up/domain/ports/IAgendaFollowUpPort';
+import { FollowUpHttpAdapter } from '../follow-up/infrastructure/follow-up-http.adapter';
+import { ObtenerAgendaUseCase } from '../follow-up/application/obtener-agenda.use-case';
+import { SubirInformeHitoUseCase } from '../follow-up/application/subir-informe-hito.use-case';
 import { PROTOCOL_HEADER_PROVIDERS } from './protocol-header.providers';
 
 export const PROTOCOL_ROUTES: Routes = [
@@ -102,11 +106,19 @@ export const PROTOCOL_ROUTES: Routes = [
           {
             path: 'follow-up',
             loadComponent: () =>
-              import('./presentation/pages/protocol-workspace/protocol-workspace-stage.page').then(
-                (m) => m.ProtocolWorkspaceStagePage,
+              import('../follow-up/presentation/pages/follow-up-stage/follow-up-stage.page').then(
+                (m) => m.FollowUpStagePage,
               ),
+            providers: [
+              {
+                provide: IAgendaFollowUpPort,
+                useClass: FollowUpHttpAdapter,
+              },
+              ObtenerAgendaUseCase,
+              SubirInformeHitoUseCase,
+            ],
             canActivate: [redirectEvaluatorToMyEvaluations, RoleGuard],
-            data: { roles: [...WORKSPACE_TAB_ROLES.info], stage: 'SEGUIMIENTO' },
+            data: { roles: [...WORKSPACE_TAB_ROLES['follow-up']] },
           },
           {
             path: 'renewal',
