@@ -1,10 +1,13 @@
 # F06 · Seguimiento: agenda del investigador — spec-ui
 
-**Versión:** 0.1 · **Fecha:** 14/12/2026 · **Rama:** `feat/F06-seguimiento-investigador`
+**Versión:** 0.2 · **Fecha:** 15/12/2026 · **Rama:** `feat/F06-seguimiento-investigador`
 **Historial:**
 - 0.1 (14/12/2026) primer borrador desde el Paso 0 de F06-T01 (frontend `dev` `1cec323`; contrato
   del backend del prompt de la usuaria, no verificado en el repo; decisiones de la usuaria
   del 14/12/2026 D1–D7).
+- 0.2 (15/12/2026) los cuatro endpoints de §6 ya existen en `dev` del backend, según la usuaria:
+  TSK-016-SG04 (`GET …/schedule`) y TSK-016-SG07 (`POST …/upload-url` y `POST …/submit`).
+  Se quita la marca FALTA. El repo del backend no se leyó en esta sesión.
 
 **Cubre:** spec-003 v1.5.x seguimiento (tabla de hitos y subida de informes).
 **Depende de:** F00 (tokens, guards, `LoadingState`, `EmptyState`, `ErrorState`), F05 (resolución
@@ -114,13 +117,12 @@ vence el `fechaVencimientoAprobacion`.
 
 | Endpoint | Estado |
 |---|---|
-| `GET /follow-up/protocols/:id/schedule` | **FALTA** — contrato del prompt, no verificado en el repo backend |
-| `POST /follow-up/protocols/:id/deliverables/:hitoId/upload-url` | **FALTA** |
-| `PUT {uploadUrl}` (S3 prefirmado, `Content-Type: application/pdf`) | **FALTA** |
-| `POST /follow-up/protocols/:id/deliverables/:hitoId/submit` | **FALTA** |
+| `GET /follow-up/protocols/:id/schedule` | existe en `dev` del backend (TSK-016-SG04) |
+| `POST /follow-up/protocols/:id/deliverables/:hitoId/upload-url` | existe en `dev` del backend (TSK-016-SG07) |
+| `PUT {uploadUrl}` (S3 prefirmado, `Content-Type: application/pdf`) | URL que devuelve `upload-url` (TSK-016-SG07) |
+| `POST /follow-up/protocols/:id/deliverables/:hitoId/submit` | existe en `dev` del backend (TSK-016-SG07) |
 
-> Mientras estén en FALTA el adaptador se prueba con `HttpTestingController`.
-> Cuando el backend esté disponible, cambiar FALTA → existe y agregar evidencia.
+> El adaptador se prueba con `HttpTestingController`.
 
 Respuesta de `upload-url`: `{ uploadUrl, claveArchivo, tipoDocumento }`.
 Errores 409: `El hito está vencido y no admite nuevas entregas.`,
@@ -152,7 +154,6 @@ Errores 409: `El hito está vencido y no admite nuevas entregas.`,
 
 ## 8. Pendientes
 
-- Verificar los 4 endpoints en el repo backend cuando esté disponible en modo lectura.
 - SG09 (texto del motivo de observación): cuando llegue, `InformeHito.pronunciamientoTexto`
   se agrega al recuadro ámbar de D2.
 - Decidir si la SECRETARIA puede subir como apoyo (hoy no entra, D3).

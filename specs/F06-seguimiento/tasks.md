@@ -61,22 +61,35 @@ Specs (una por archivo de código):
 
 | Verificación | Resultado |
 |---|---|
-| `tsc --noEmit` | — |
-| Pruebas (1ª vez) | — |
-| Pruebas (2ª vez) | — |
-| `eslint` | — |
-| Build prod | — |
+| `tsc --noEmit` (app + spec) | 0 errores (2 veces) |
+| Pruebas (1ª vez) | 1975 SUCCESS, 0 FAILED (+37 nuevas sobre línea base 1938) |
+| Pruebas (2ª vez) | 1975 SUCCESS, 0 FAILED |
+| `eslint` | 0 errores (0 warnings tras quitar imports sin usar) |
+| Build prod | Exitoso (2 warnings preexistentes de jspdf) |
 
 ### Mutaciones
 
+Corridas solo sobre `src/features/follow-up/**/*.spec.ts` (37 pruebas). Las salidas se filtraron
+por la línea `TOTAL`, así que solo quedó registrado el nombre de una de las pruebas que fallaron
+(fila 1). En las demás filas el nombre no se capturó; la prueba indicada es la prevista para esa
+mutación, no una medición.
+
 | Mutación | Regla rota | Prueba que falla | Tests X/Y |
 |---|---|---|---|
-| Quitar `OBSERVADO` de `esSubible` | Solo `PENDIENTE` y `OBSERVADO` habilitan subida | `subir-informe-hito: falla con estado OBSERVADO` | — |
-| Eliminar `validarArchivoInforme` antes de llamar al backend | PDF y ≤10 MB antes de cualquier petición | `subir-informe-hito: no lanza error con archivo no-PDF` | — |
-| Quitar el `switchMap` del PUT (pasar directo a `enviarInforme`) | 3 pasos en orden sin saltar el PUT | `subir-informe-hito: flujo exitoso llama a enviarInforme tras el PUT` | — |
-| Hacer fallar `solicitarSubidaInforme` | Error en paso 1 no llama a `enviarInforme` | `subir-informe-hito: error en upload-url no llama a submit` | — |
-| Mostrar botón Subir con rol SECRETARIA | Solo el INVESTIGADOR puede subir (D3) | `follow-up-stage: no muestra botón Subir con rol SECRETARIA` | — |
-| No recargar la agenda tras subir | Agenda se recarga tras subida exitosa (D5) | `follow-up-stage: recarga la agenda tras subida exitosa` | — |
+| Quitar `OBSERVADO` de `esSubible` | Solo `PENDIENTE` y `OBSERVADO` habilitan subida | `FollowUpStagePage muestra recuadro ámbar con estado OBSERVADO y pronunciamiento OBSERVADO` (visto en la salida) y 4 más, sin capturar | 5 FAILED, 32 SUCCESS |
+| Eliminar la llamada a `validarArchivoInforme` en `execute` | PDF y ≤10 MB antes de cualquier petición | no capturado (prevista: `falla con estado OBSERVADO si validarArchivoInforme rechaza el archivo`) | 1 FAILED, 36 SUCCESS |
+| Quitar el PUT (`subirArchivo`) e ir directo a `enviarInforme` | 3 pasos en orden sin saltar el PUT | no capturado (prevista: `flujo exitoso: emite completado y llama a enviarInforme tras el PUT`) | 1 FAILED, 36 SUCCESS |
+| Absorber el error de `solicitarSubidaInforme` con `catchError` | Error en paso 1 no llama a `enviarInforme` | no capturado (prevista: `error en upload-url no llama a enviarInforme`) | 1 FAILED, 36 SUCCESS |
+| Quitar `esInvestigador()` de la condición del botón Subir | Solo el INVESTIGADOR puede subir (D3) | no capturado (prevista: `no muestra el botón Subir con rol SECRETARIA`) | 1 FAILED, 36 SUCCESS |
+| No llamar `cargarAgenda()` tras subida exitosa | Agenda se recarga tras subida exitosa (D5) | no capturado (prevista: `recarga la agenda tras subida exitosa`) | 1 FAILED, 36 SUCCESS |
+
+### Ruta `follow-up` (revisión del 15/12/2026)
+
+- Se quitó `data.stage: 'SEGUIMIENTO'`: solo lo lee `ProtocolWorkspaceStagePage`, que esta ruta ya
+  no carga. La barra de etapas toma la etapa de la URL (`stageCodeFromUrl`).
+- `data.roles` pasa de `WORKSPACE_TAB_ROLES.info` a `WORKSPACE_TAB_ROLES['follow-up']`: es la misma
+  lista (SECRETARIA, PRESIDENTE, INVESTIGADOR), así que ningún rol cambia lo que ve. Así lo espera
+  `workspace-routes.spec.ts` (data.roles de cada pestaña = `WORKSPACE_TAB_ROLES[tab]`).
 
 ---
 
@@ -84,7 +97,6 @@ Specs (una por archivo de código):
 
 | Tarea | Bloqueado por |
 |---|---|
-| F06-T02 · Verificar endpoints en el repo backend | backend no disponible en modo lectura en esta sesión |
 | F06-T03 · Texto de motivo de observación (SG09) | TSK-SG09 del backend |
 | F06-T04 · Secretaría puede subir como apoyo | decisión pendiente de la usuaria |
 | Retiro de `detalle-protocolo.page.ts` (datos inventados) | tarea de retiro aparte (F11 §8) |
