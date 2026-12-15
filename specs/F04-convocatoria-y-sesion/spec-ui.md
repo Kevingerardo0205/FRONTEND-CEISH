@@ -5,6 +5,8 @@
 - 0.1 (15/12/2026) primer borrador. Documenta el estado actual (creación de la convocatoria con
   protocolos, §4) y el nuevo (informes de seguimiento en la creación y Secciones II y III del
   detalle, §5). Decisiones de la usuaria del 15/12/2026 sobre el Paso 0 (D1–D7).
+  Ajuste posterior al código (mismo día): en el detalle, los campos de SG08b ausentes se leen como
+  `null` (respuestas anteriores a SG08b); `itemTipo` `null` va a la Sección II.
 
 **Cubre:** spec-003 v1.5.x (convocatorias, orden del día) y spec-003 RF-15.2 (informes de
 seguimiento en la convocatoria, TSK-016-SG08b/SG08c del backend).

@@ -15,7 +15,7 @@ llama al port directamente, como el resto de pantallas de la Secretaría.
 | domain | `src/domain/entities/meeting.entity.ts` | `TipoHito` (D6), `PendingFollowUpReport`, `OmittedInformeReviewer`; `MeetingProtocol` + `itemTipo`, `informeEntregadoId`, `tipoHito`, `numeroSecuencia`; `CreateMeetingDto.followUpReportIds`; `CreatedMeeting.omittedInformeReviewers` e `informesSinRevisores`; `MeetingErrorCode` sin `SEGUIMIENTO_NO_DISPONIBLE` y con los 5 códigos nuevos |
 | domain | `src/domain/ports/IMeetingRepositoryPort.ts` | `getPendingFollowUpReports()` |
 | infrastructure | `src/infrastructure/api/endpoints.constant.ts` | `PENDING_FOLLOW_UP_REPORTS` |
-| infrastructure | `src/infrastructure/mappers/meeting.mapper.ts` | `toPendingFollowUpReports`; ítems del detalle con los campos nuevos (estricto: deben venir, `null` permitido); `toCreated` lee `omittedInformeReviewers` (lista) y `advertencias` (`INFORME_SIN_REVISORES`) |
+| infrastructure | `src/infrastructure/mappers/meeting.mapper.ts` | `toPendingFollowUpReports`; ítems del detalle con los campos nuevos: si vienen se validan; si faltan (respuesta anterior a SG08b, como la captura real de `meeting-transport-envelope.spec.ts`) quedan en `null` — ajuste del 15/12/2026 hecho después del código; `toCreated` lee `omittedInformeReviewers` (lista) y `advertencias` (`INFORME_SIN_REVISORES`) |
 | infrastructure | `src/infrastructure/adapters/meeting-api.adapter.ts` | `getPendingFollowUpReports()`; `create()` envía `followUpReportIds`; `KNOWN_CODES` con los códigos nuevos |
 | presentation | `calls-management.page.ts` | sección 3 de informes, validación de envío, vista previa, aviso ámbar, detalle en Secciones II y III, recarga de ambas listas |
 
