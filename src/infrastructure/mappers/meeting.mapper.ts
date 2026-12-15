@@ -3,6 +3,8 @@ import {
   Meeting,
   MeetingContractError,
   MeetingDetail,
+  MeetingItemTipo,
+  MEETING_ITEM_TIPOS,
   MeetingPlace,
   MeetingPlaceOption,
   MeetingProtocol,
@@ -10,9 +12,15 @@ import {
   MEETING_SESSION_TYPES,
   NextMeeting,
   NextMeetingPlace,
+  OmittedEvaluatorReason,
+  OMITTED_EVALUATOR_REASONS,
+  OmittedInformeReviewer,
   PaginatedMeetings,
   PaginationMeta,
+  PendingFollowUpReport,
   PendingProtocol,
+  TipoHito,
+  TIPOS_HITO,
 } from '@domain/entities/meeting.entity';
 import { safeHttpUrl } from '@infrastructure/mappers/contract-readers';
 
@@ -85,6 +93,12 @@ export class MeetingMapper {
       studyType: nullableStr(raw, 'studyType', path),
       investigatorName: nullableStr(raw, 'investigatorName', path),
       normativeDeadline: nullableStr(raw, 'normativeDeadline', path),
+      // TSK-016-SG08b: ausentes en respuestas anteriores a SG08b → null; si vienen, se validan.
+      itemTipo: nullableItemTipo(raw, path),
+      informeEntregadoId: absentAsNull(raw, 'informeEntregadoId', path, nullableNum),
+      tipoHito:
+        raw['tipoHito'] === null || raw['tipoHito'] === undefined ? null : tipoHito(raw, path),
+      numeroSecuencia: absentAsNull(raw, 'numeroSecuencia', path, nullableNum),
     };
   }
 
@@ -134,8 +148,38 @@ export class MeetingMapper {
     );
   }
 
+  /** GET /meetings/pending-follow-up-reports (TSK-016-SG08b). */
+  static toPendingFollowUpReport(value: unknown, path: string): PendingFollowUpReport {
+    const raw = asObject(value, path);
+    return {
+      informeEntregadoId: num(raw, 'informeEntregadoId', path),
+      ceishCode: nullableStr(raw, 'ceishCode', path),
+      title: nullableStr(raw, 'title', path),
+      tipoHito: tipoHito(raw, path),
+      numeroSecuencia: num(raw, 'numeroSecuencia', path),
+      fechaEntrega: nullableStr(raw, 'fechaEntrega', path),
+      investigatorName: nullableStr(raw, 'investigatorName', path),
+    };
+  }
+
+  static toPendingFollowUpReports(envelope: unknown): PendingFollowUpReport[] {
+    return asArray(MeetingMapper.unwrapData(envelope), 'data').map((r, i) =>
+      MeetingMapper.toPendingFollowUpReport(r, `data[${i}]`),
+    );
+  }
+
+  /**
+   * `data.omittedInformeReviewers` es una lista (TSK-016-SG08c, spec-ui F04 §6.3); ausente → `[]`.
+   * Los informes con 0 revisores salen de `advertencias` (`INFORME_SIN_REVISORES: … ID {id} …`).
+   */
   static toCreated(envelope: unknown): CreatedMeeting {
     const raw = asObject(MeetingMapper.unwrapData(envelope), 'data');
+    const omitted =
+      raw['omittedInformeReviewers'] === undefined
+        ? []
+        : asArray(raw['omittedInformeReviewers'], 'data.omittedInformeReviewers').map((o, i) =>
+            toOmittedReviewer(o, `data.omittedInformeReviewers[${i}]`),
+          );
     return {
       id: str(raw, 'id', 'data'),
       meetingNumber: str(raw, 'meetingNumber', 'data'),
@@ -143,6 +187,8 @@ export class MeetingMapper {
       meetingDate: nullableStr(raw, 'meetingDate', 'data'),
       evalSubmissionDeadline: nullableStr(raw, 'evalSubmissionDeadline', 'data'),
       agendaPdfUrl: str(raw, 'agendaPdfUrl', 'data'),
+      omittedInformeReviewers: omitted,
+      informesSinRevisores: informesSinRevisores((envelope as Raw)['advertencias']),
     };
   }
 
@@ -180,6 +226,60 @@ export class MeetingMapper {
       enlaceReunion: safeHttpUrl(nullableStr(raw, 'enlaceReunion', path)),
     };
   }
+}
+
+function toOmittedReviewer(value: unknown, path: string): OmittedInformeReviewer {
+  const raw = asObject(value, path);
+  const reason = raw['reason'];
+  if (!OMITTED_EVALUATOR_REASONS.includes(reason as OmittedEvaluatorReason)) {
+    throw new MeetingContractError(`${path}.reason`, OMITTED_EVALUATOR_REASONS.join(' | '));
+  }
+  return {
+    informeEntregadoId: num(raw, 'informeEntregadoId', path),
+    evaluatorId: num(raw, 'evaluatorId', path),
+    reason: reason as OmittedEvaluatorReason,
+  };
+}
+
+const SIN_REVISORES = /^INFORME_SIN_REVISORES:.*?\bID (\d+)\b/;
+
+/** `advertencias` del POST: ausente → `[]`; solo se leen las de `INFORME_SIN_REVISORES`. */
+function informesSinRevisores(value: unknown): number[] {
+  if (value === undefined) return [];
+  const ids: number[] = [];
+  for (const [i, w] of asArray(value, 'response.advertencias').entries()) {
+    if (typeof w !== 'string')
+      throw new MeetingContractError(`response.advertencias[${i}]`, 'string');
+    const match = SIN_REVISORES.exec(w);
+    if (match) ids.push(Number(match[1]));
+  }
+  return ids;
+}
+
+function tipoHito(raw: Raw, path: string): TipoHito {
+  const v = raw['tipoHito'];
+  if (!TIPOS_HITO.includes(v as TipoHito)) {
+    throw new MeetingContractError(`${path}.tipoHito`, TIPOS_HITO.join(' | '));
+  }
+  return v as TipoHito;
+}
+
+function absentAsNull<T>(
+  raw: Raw,
+  key: string,
+  path: string,
+  read: (raw: Raw, key: string, path: string) => T | null,
+): T | null {
+  return raw[key] === undefined ? null : read(raw, key, path);
+}
+
+function nullableItemTipo(raw: Raw, path: string): MeetingItemTipo | null {
+  const v = raw['itemTipo'];
+  if (v === null || v === undefined) return null;
+  if (!MEETING_ITEM_TIPOS.includes(v as MeetingItemTipo)) {
+    throw new MeetingContractError(`${path}.itemTipo`, `${MEETING_ITEM_TIPOS.join(' | ')} | null`);
+  }
+  return v as MeetingItemTipo;
 }
 
 function asObject(value: unknown, path: string): Raw {

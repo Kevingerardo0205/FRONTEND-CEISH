@@ -82,6 +82,11 @@ const DETAIL_ENVELOPE = {
         studyType: 'OBSERVACIONAL',
         investigatorName: 'Ana Pérez',
         normativeDeadline: '2026-12-20T00:00:00.000Z',
+        itemTipo: 'PROTOCOLO',
+        informeEntregadoId: null,
+        tipoHito: null,
+        numeroSecuencia: null,
+        tipoPuntoAgenda: null,
       },
       {
         order: 2,
@@ -93,6 +98,11 @@ const DETAIL_ENVELOPE = {
         studyType: null,
         investigatorName: null,
         normativeDeadline: null,
+        itemTipo: 'PROTOCOLO',
+        informeEntregadoId: null,
+        tipoHito: null,
+        numeroSecuencia: null,
+        tipoPuntoAgenda: null,
       },
       {
         order: 3,
@@ -104,6 +114,27 @@ const DETAIL_ENVELOPE = {
         studyType: null,
         investigatorName: null,
         normativeDeadline: null,
+        itemTipo: null,
+        informeEntregadoId: null,
+        tipoHito: null,
+        numeroSecuencia: null,
+        tipoPuntoAgenda: null,
+      },
+      {
+        order: 4,
+        protocolId: null,
+        versionId: null,
+        versionNumber: null,
+        ceishCode: 'CEISH-2026-042',
+        title: 'Estudio C',
+        studyType: null,
+        investigatorName: null,
+        normativeDeadline: null,
+        itemTipo: 'INFORME_SEGUIMIENTO',
+        informeEntregadoId: 7,
+        tipoHito: 'INFORME_FINAL',
+        numeroSecuencia: 1,
+        tipoPuntoAgenda: 'INFORME_FIN',
       },
     ],
   },
@@ -178,8 +209,45 @@ describe('CONTRATO /api/evaluations/meetings', () => {
       .expectOne('/api/evaluations/meetings/aaaaaaaa-0000-4000-8000-000000000003')
       .flush(DETAIL_ENVELOPE);
 
-    expect(orders).toEqual([1, 2, 3]);
-    expect(third).toEqual(DETAIL_ENVELOPE.data.protocols[2]);
+    expect(orders).toEqual([1, 2, 3, 4]);
+    const { tipoPuntoAgenda: _omitido, ...thirdSinPunto } = DETAIL_ENVELOPE.data.protocols[2];
+    expect(third).toEqual(thirdSinPunto);
+  });
+
+  it('GET /meetings/:id: un informe trae itemTipo, informeEntregadoId, tipoHito y numeroSecuencia', () => {
+    let fourth: unknown;
+    repo
+      .getById('aaaaaaaa-0000-4000-8000-000000000003')
+      .subscribe((d) => (fourth = d.protocols[3]));
+    httpMock
+      .expectOne('/api/evaluations/meetings/aaaaaaaa-0000-4000-8000-000000000003')
+      .flush(DETAIL_ENVELOPE);
+    expect(fourth).toEqual(
+      jasmine.objectContaining({
+        itemTipo: 'INFORME_SEGUIMIENTO',
+        informeEntregadoId: 7,
+        tipoHito: 'INFORME_FINAL',
+        numeroSecuencia: 1,
+      }),
+    );
+  });
+
+  it('GET /meetings/pending-follow-up-reports: los 7 campos del contrato', () => {
+    const item = {
+      informeEntregadoId: 7,
+      ceishCode: 'CEISH-2026-042',
+      title: 'Estudio C',
+      tipoHito: 'INFORME_AVANCE',
+      numeroSecuencia: 2,
+      fechaEntrega: '2026-12-10T00:00:00.000Z',
+      investigatorName: null,
+    };
+    let list: unknown;
+    repo.getPendingFollowUpReports().subscribe((l) => (list = l));
+    httpMock
+      .expectOne('/api/evaluations/meetings/pending-follow-up-reports')
+      .flush({ statusCode: 200, message: 'OK', data: [item] });
+    expect(list).toEqual([item]);
   });
 
   it('POST /meetings: el número lo asigna el backend; el cliente no lo envía', () => {
@@ -213,18 +281,22 @@ describe('CONTRATO /api/evaluations/meetings', () => {
     expect(number).toBe('CEISH-ORD-001-2027');
   });
 
-  it('POST /meetings 400 SEGUIMIENTO_NO_DISPONIBLE llega tipado a la UI', () => {
+  it('POST /meetings 400 REPORTES_DUPLICADOS llega tipado a la UI', () => {
     let code = '';
     repo
-      .create({ sessionType: 'ORDINARIA', meetingDate: '2027-01-13T14:00:00.000Z' })
+      .create({
+        sessionType: 'ORDINARIA',
+        meetingDate: '2027-01-13T14:00:00.000Z',
+        followUpReportIds: [7, 7],
+      })
       .subscribe({ error: (e) => (code = e.code) });
 
     httpMock
       .expectOne('/api/evaluations/meetings')
       .flush(
-        { statusCode: 400, message: 'SEGUIMIENTO_NO_DISPONIBLE', error: 'Bad Request' },
+        { statusCode: 400, message: 'REPORTES_DUPLICADOS: 7', error: 'Bad Request' },
         { status: 400, statusText: 'Bad Request' },
       );
-    expect(code).toBe('SEGUIMIENTO_NO_DISPONIBLE');
+    expect(code).toBe('REPORTES_DUPLICADOS');
   });
 });

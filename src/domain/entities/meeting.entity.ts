@@ -59,7 +59,39 @@ export interface Meeting {
   protocolCount: number;
 }
 
-/** Protocolo agendado en el detalle de una reunión (ordenado por `order` ASC). */
+/**
+ * Tipo de hito de un informe de seguimiento. Duplica `TipoHito` de `features/follow-up` porque
+ * `src/domain/` no importa de una feature (deuda en specs/F04-convocatoria-y-sesion/tasks.md §3).
+ */
+export type TipoHito = 'INFORME_INICIO' | 'INFORME_AVANCE' | 'INFORME_FINAL';
+
+export const TIPOS_HITO: readonly TipoHito[] = [
+  'INFORME_INICIO',
+  'INFORME_AVANCE',
+  'INFORME_FINAL',
+];
+
+/** Etiqueta de un informe: «Informe de avance n.º 2» (F04 spec-ui D4). */
+export function labelInformeSeguimiento(tipoHito: TipoHito, numeroSecuencia: number): string {
+  const tipo =
+    tipoHito === 'INFORME_INICIO'
+      ? 'Informe de inicio'
+      : tipoHito === 'INFORME_AVANCE'
+        ? 'Informe de avance'
+        : 'Informe final';
+  return `${tipo} n.º ${numeroSecuencia}`;
+}
+
+/** Tipo de punto del orden del día. `null` en convocatorias anteriores a SG08b. */
+export type MeetingItemTipo = 'PROTOCOLO' | 'INFORME_SEGUIMIENTO';
+
+export const MEETING_ITEM_TIPOS: readonly MeetingItemTipo[] = ['PROTOCOLO', 'INFORME_SEGUIMIENTO'];
+
+/**
+ * Punto del orden del día en el detalle de una reunión (ordenado por `order` ASC).
+ * En los protocolos, los campos de informe vienen en `null`. `tipoPuntoAgenda` no se modela
+ * (F04 spec-ui D4).
+ */
 export interface MeetingProtocol {
   order: number;
   protocolId: string | number | null;
@@ -70,6 +102,10 @@ export interface MeetingProtocol {
   studyType: string | null;
   investigatorName: string | null;
   normativeDeadline: string | null;
+  itemTipo: MeetingItemTipo | null;
+  informeEntregadoId: number | null;
+  tipoHito: TipoHito | null;
+  numeroSecuencia: number | null;
 }
 
 /** GET /meetings/:id */
@@ -90,9 +126,20 @@ export interface PendingProtocol {
   deadline: string | null;
 }
 
+/** GET /meetings/pending-follow-up-reports: informe presentado sin agendar. */
+export interface PendingFollowUpReport {
+  informeEntregadoId: number;
+  ceishCode: string | null;
+  title: string | null;
+  tipoHito: TipoHito;
+  numeroSecuencia: number;
+  fechaEntrega: string | null;
+  investigatorName: string | null;
+}
+
 /**
  * Cuerpo de POST /meetings. El backend asigna el número de convocatoria y genera
- * el PDF de agenda: no se envían número, agenda ni followUpReportIds.
+ * el PDF de agenda: no se envían número ni agenda.
  */
 export interface CreateMeetingDto {
   sessionType: MeetingSessionType;
@@ -100,6 +147,25 @@ export interface CreateMeetingDto {
   evalSubmissionDeadline?: string;
   locationId?: string;
   protocolVersionIds?: number[];
+  followUpReportIds?: number[];
+}
+
+export type OmittedEvaluatorReason = 'USUARIO_INACTIVO' | 'SIN_ROL_EVALUADOR' | 'PERFIL_INACTIVO';
+
+export const OMITTED_EVALUATOR_REASONS: readonly OmittedEvaluatorReason[] = [
+  'USUARIO_INACTIVO',
+  'SIN_ROL_EVALUADOR',
+  'PERFIL_INACTIVO',
+];
+
+/**
+ * Evaluador omitido como revisor de un informe (TSK-016-SG08c). Forma verificada en el backend:
+ * ver specs/F04-convocatoria-y-sesion/spec-ui.md §6.3.
+ */
+export interface OmittedInformeReviewer {
+  informeEntregadoId: number;
+  evaluatorId: number;
+  reason: OmittedEvaluatorReason;
 }
 
 /** `data` de la respuesta de POST /meetings. */
@@ -110,6 +176,10 @@ export interface CreatedMeeting {
   meetingDate: string | null;
   evalSubmissionDeadline: string | null;
   agendaPdfUrl: string;
+  /** Revisores de informes omitidos por inactivos; `[]` si no hubo o no vino en la respuesta. */
+  omittedInformeReviewers: OmittedInformeReviewer[];
+  /** `informeEntregadoId` de los informes que quedaron con 0 revisores (`advertencias`). */
+  informesSinRevisores: number[];
 }
 
 export interface MeetingListParams {
@@ -131,7 +201,14 @@ export interface PaginatedMeetings {
 
 /** Códigos de error de negocio conocidos del contrato. */
 export type MeetingErrorCode =
-  'VERSIONES_DUPLICADAS' | 'SEGUIMIENTO_NO_DISPONIBLE' | 'VALIDACION' | 'DESCONOCIDO';
+  | 'VERSIONES_DUPLICADAS'
+  | 'REPORTES_DUPLICADOS'
+  | 'INFORME_NO_ENCONTRADO'
+  | 'INFORME_NO_PRESENTADO'
+  | 'INFORME_YA_AGENDADO'
+  | 'ORDEN_DEL_DIA_VACIO'
+  | 'VALIDACION'
+  | 'DESCONOCIDO';
 
 /** Error de backend normalizado para la capa de presentación. */
 export class MeetingApiError extends Error {

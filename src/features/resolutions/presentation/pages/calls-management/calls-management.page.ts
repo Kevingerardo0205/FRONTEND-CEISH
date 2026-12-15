@@ -17,14 +17,17 @@ import { IMeetingRepositoryPort } from '@domain/ports/IMeetingRepositoryPort';
 import {
   CreatedMeeting,
   CreateMeetingDto,
+  labelInformeSeguimiento,
   Meeting,
   MeetingApiError,
   MeetingContractError,
   MeetingDetail,
   MeetingErrorCode,
   MeetingPlaceOption,
+  MeetingProtocol,
   MeetingSessionType,
   PaginationMeta,
+  PendingFollowUpReport,
   PendingProtocol,
 } from '@domain/entities/meeting.entity';
 
@@ -32,7 +35,12 @@ const PAGE_SIZE = 10;
 
 const ERROR_TEXT: Record<MeetingErrorCode, string> = {
   VERSIONES_DUPLICADAS: 'Hay versiones de protocolo repetidas en la selección.',
-  SEGUIMIENTO_NO_DISPONIBLE: 'La inclusión de informes de seguimiento aún no está disponible.',
+  REPORTES_DUPLICADOS: 'Hay informes de seguimiento repetidos en la selección.',
+  INFORME_NO_ENCONTRADO: 'Uno o más informes de seguimiento no fueron encontrados.',
+  INFORME_NO_PRESENTADO: 'Solo se pueden agendar informes ya presentados por el investigador.',
+  INFORME_YA_AGENDADO: 'Uno o más informes de seguimiento ya están agendados en otra convocatoria.',
+  ORDEN_DEL_DIA_VACIO:
+    'La convocatoria debe incluir al menos un protocolo o informe de seguimiento.',
   VALIDACION: 'Los datos enviados no son válidos.',
   DESCONOCIDO: 'Ocurrió un error inesperado.',
 };
@@ -125,6 +133,17 @@ function isoToLocalInput(iso: string): string {
         <button mat-button type="button" (click)="onDownloadPdf(created)">
           <mat-icon>picture_as_pdf</mat-icon> Descargar agenda (PDF)
         </button>
+        <div
+          *ngIf="reviewerNotices().length > 0"
+          class="minimal-alert alert-warning mt-2 w-100"
+          role="status"
+          data-testid="informe-reviewers-notice"
+        >
+          <mat-icon>warning_amber</mat-icon>
+          <ul class="mb-0 ps-3">
+            <li *ngFor="let notice of reviewerNotices()">{{ notice }}</li>
+          </ul>
+        </div>
       </div>
 
       <!-- MÉTRICAS EN LÍNEA (SUBTILES Y MINIMALISTAS) -->
@@ -293,6 +312,48 @@ function isoToLocalInput(iso: string): string {
                 </div>
               </div>
 
+              <div class="d-flex align-items-center justify-content-between mb-2 mt-4">
+                <div class="panel-section-title m-0">
+                  3. Informes de seguimiento ({{ selectedReportIds().length }} seleccionados)
+                </div>
+              </div>
+
+              <div class="minimal-protocol-list" data-testid="pending-follow-up-reports">
+                <div
+                  *ngIf="pendingFollowUpReports().length === 0"
+                  class="p-4 text-center text-muted small"
+                >
+                  No hay informes de seguimiento listos para agendar.
+                </div>
+
+                <div
+                  *ngFor="let r of pendingFollowUpReports()"
+                  class="minimal-protocol-row"
+                  [class.active]="isReportSelected(r.informeEntregadoId)"
+                  (click)="onToggleReport(r.informeEntregadoId)"
+                >
+                  <mat-checkbox
+                    [checked]="isReportSelected(r.informeEntregadoId)"
+                    (click)="$event.stopPropagation()"
+                    (change)="onToggleReport(r.informeEntregadoId)"
+                    color="primary"
+                  >
+                  </mat-checkbox>
+                  <div class="flex-grow-1 ms-2">
+                    <div class="fw-bold text-dark fs-6">
+                      {{ r.ceishCode || 'Sin código' }} — {{ r.title || 'Sin título' }}
+                    </div>
+                    <div class="text-muted small">
+                      {{ reportLabel(r) }}
+                      <span *ngIf="r.fechaEntrega">
+                        · Entregado: {{ r.fechaEntrega | date: 'dd/MM/yyyy' }}</span
+                      >
+                      · IP: {{ r.investigatorName || 'No registrado' }}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div class="d-flex justify-content-end gap-2 mt-4">
                 <button
                   type="button"
@@ -306,9 +367,7 @@ function isoToLocalInput(iso: string): string {
                   type="submit"
                   mat-flat-button
                   class="btn-minimal-primary"
-                  [disabled]="
-                    callForm.invalid || isSubmitting() || selectedVersionIds().length === 0
-                  "
+                  [disabled]="callForm.invalid || isSubmitting() || !hasAgendaItems()"
                 >
                   {{ isSubmitting() ? 'Agendando...' : 'Agendar y Notificar' }}
                 </button>
@@ -342,6 +401,14 @@ function isoToLocalInput(iso: string): string {
                 <li *ngFor="let title of selectedProtocolTitles()">{{ title }}</li>
                 <li *ngIf="selectedProtocolTitles().length === 0" class="text-muted fst-italic">
                   (Seleccione protocolos a la izquierda)
+                </li>
+              </ul>
+
+              <div class="paper-agenda-heading">INFORMES DE SEGUIMIENTO SELECCIONADOS</div>
+              <ul class="paper-sub-ul">
+                <li *ngFor="let label of selectedReportLabels()">{{ label }}</li>
+                <li *ngIf="selectedReportLabels().length === 0" class="text-muted fst-italic">
+                  (Ningún informe de seguimiento)
                 </li>
               </ul>
               <p class="paper-paragraph text-muted small mt-3">
@@ -378,7 +445,8 @@ function isoToLocalInput(iso: string): string {
             {{ detail.evalSubmissionDeadline | date: 'dd/MM/yyyy HH:mm' }}</span
           >
         </p>
-        <table class="minimal-table">
+        <div class="panel-section-title">II. Protocolos de investigación</div>
+        <table class="minimal-table" data-testid="detail-protocols">
           <thead>
             <tr>
               <th>#</th>
@@ -389,18 +457,42 @@ function isoToLocalInput(iso: string): string {
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let p of detail.protocols">
+            <tr *ngFor="let p of detailProtocols()">
               <td>{{ p.order }}</td>
               <td>{{ p.ceishCode || '—' }}</td>
               <td>{{ p.title || '—' }}</td>
               <td>{{ p.investigatorName || '—' }}</td>
               <td>{{ p.normativeDeadline ? (p.normativeDeadline | date: 'dd/MM/yyyy') : '—' }}</td>
             </tr>
-            <tr *ngIf="detail.protocols.length === 0">
+            <tr *ngIf="detailProtocols().length === 0">
               <td colspan="5" class="text-center text-muted">Sin protocolos agendados.</td>
             </tr>
           </tbody>
         </table>
+
+        <ng-container *ngIf="detailReports().length > 0">
+          <div class="panel-section-title mt-4">III. Informes de seguimiento</div>
+          <table class="minimal-table" data-testid="detail-reports">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Código</th>
+                <th>Título</th>
+                <th>Informe</th>
+                <th>Investigador</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let r of detailReports()">
+                <td>{{ r.order }}</td>
+                <td>{{ r.ceishCode || '—' }}</td>
+                <td>{{ r.title || '—' }}</td>
+                <td>{{ itemReportLabel(r) }}</td>
+                <td>{{ r.investigatorName || '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </ng-container>
       </section>
 
       <!-- TABLA MINIMALISTA DE CONVOCATORIAS -->
@@ -831,6 +923,8 @@ export class CallsManagementPage implements OnInit {
   errorMessage = signal<string | null>(null);
   lastCreated = signal<CreatedMeeting | null>(null);
   selectedMeeting = signal<MeetingDetail | null>(null);
+  /** Avisos ámbar del banner de éxito (F04 spec-ui D1 y D2). */
+  reviewerNotices = signal<string[]>([]);
 
   meetings = signal<Meeting[]>([]);
   meta = signal<PaginationMeta>({ total: 0, page: 1, limit: PAGE_SIZE });
@@ -838,6 +932,8 @@ export class CallsManagementPage implements OnInit {
   places = signal<MeetingPlaceOption[]>([]);
   selectedVersionIds = signal<number[]>([]);
   searchTerm = signal('');
+  pendingFollowUpReports = signal<PendingFollowUpReport[]>([]);
+  selectedReportIds = signal<number[]>([]);
 
   callForm: FormGroup = this.fb.group({
     sessionType: ['ORDINARIA' as MeetingSessionType, [Validators.required]],
@@ -895,9 +991,33 @@ export class CallsManagementPage implements OnInit {
       .map((p) => `${p.ceishCode || 'Sin código'}: ${p.title || 'Sin título'}`);
   });
 
+  hasAgendaItems = computed(
+    () => this.selectedVersionIds().length + this.selectedReportIds().length > 0,
+  );
+
+  selectedReportLabels = computed(() => {
+    const ids = this.selectedReportIds();
+    return this.pendingFollowUpReports()
+      .filter((r) => ids.includes(r.informeEntregadoId))
+      .map((r) => `${r.ceishCode || 'Sin código'}: ${this.reportLabel(r)}`);
+  });
+
+  /** Sección II del detalle: todo lo que no es informe (incluye `itemTipo` null, anterior a SG08b). */
+  detailProtocols = computed(
+    () =>
+      this.selectedMeeting()?.protocols.filter((p) => p.itemTipo !== 'INFORME_SEGUIMIENTO') ?? [],
+  );
+
+  /** Sección III del detalle. */
+  detailReports = computed(
+    () =>
+      this.selectedMeeting()?.protocols.filter((p) => p.itemTipo === 'INFORME_SEGUIMIENTO') ?? [],
+  );
+
   ngOnInit() {
     this.loadMeetings(1);
     this.loadPendingProtocols();
+    this.loadPendingFollowUpReports();
     this.loadPlaces();
 
     this.callForm.controls['meetingDate'].valueChanges
@@ -925,6 +1045,22 @@ export class CallsManagementPage implements OnInit {
       next: (list) => this.pendingProtocols.set(list),
       error: (err) => this.showError(err),
     });
+  }
+
+  loadPendingFollowUpReports() {
+    this.meetingRepo.getPendingFollowUpReports().subscribe({
+      next: (list) => this.pendingFollowUpReports.set(list),
+      error: (err) => this.showError(err),
+    });
+  }
+
+  reportLabel(r: PendingFollowUpReport): string {
+    return labelInformeSeguimiento(r.tipoHito, r.numeroSecuencia);
+  }
+
+  itemReportLabel(item: MeetingProtocol): string {
+    if (item.tipoHito === null || item.numeroSecuencia === null) return '—';
+    return labelInformeSeguimiento(item.tipoHito, item.numeroSecuencia);
   }
 
   loadPlaces() {
@@ -971,6 +1107,7 @@ export class CallsManagementPage implements OnInit {
         locationId: '',
       });
       this.selectedVersionIds.set([]);
+      this.selectedReportIds.set([]);
       this.searchTerm.set('');
       this.evalDateSuggested.set(false);
     }
@@ -990,12 +1127,24 @@ export class CallsManagementPage implements OnInit {
     );
   }
 
+  isReportSelected(informeEntregadoId: number): boolean {
+    return this.selectedReportIds().includes(informeEntregadoId);
+  }
+
+  onToggleReport(informeEntregadoId: number) {
+    this.selectedReportIds.update((ids) =>
+      ids.includes(informeEntregadoId)
+        ? ids.filter((id) => id !== informeEntregadoId)
+        : [...ids, informeEntregadoId],
+    );
+  }
+
   onSubmitCall() {
     if (this.callForm.invalid) return;
 
-    if (this.selectedVersionIds().length === 0) {
+    if (!this.hasAgendaItems()) {
       this.snackBar.open(
-        '⚠️ Debe seleccionar al menos un protocolo para incluir en la convocatoria.',
+        '⚠️ Debe seleccionar al menos un protocolo o informe de seguimiento.',
         'Cerrar',
         { duration: 4000 },
       );
@@ -1006,8 +1155,13 @@ export class CallsManagementPage implements OnInit {
     const dto: CreateMeetingDto = {
       sessionType: formVal.sessionType as MeetingSessionType,
       meetingDate: new Date(formVal.meetingDate).toISOString(),
-      protocolVersionIds: [...this.selectedVersionIds()],
     };
+    if (this.selectedVersionIds().length > 0) {
+      dto.protocolVersionIds = [...this.selectedVersionIds()];
+    }
+    if (this.selectedReportIds().length > 0) {
+      dto.followUpReportIds = [...this.selectedReportIds()];
+    }
     if (formVal.evalSubmissionDeadline) {
       dto.evalSubmissionDeadline = new Date(formVal.evalSubmissionDeadline).toISOString();
     }
@@ -1020,6 +1174,7 @@ export class CallsManagementPage implements OnInit {
       next: (created) => {
         this.isSubmitting.set(false);
         this.lastCreated.set(created);
+        this.reviewerNotices.set(this.buildReviewerNotices(created));
         this.snackBar.open(
           `✅ Convocatoria ${created.meetingNumber} agendada con éxito.`,
           'Cerrar',
@@ -1028,6 +1183,7 @@ export class CallsManagementPage implements OnInit {
         this.toggleCreateForm(false);
         this.loadMeetings(1);
         this.loadPendingProtocols();
+        this.loadPendingFollowUpReports();
       },
       error: (err) => {
         this.isSubmitting.set(false);
@@ -1063,6 +1219,41 @@ export class CallsManagementPage implements OnInit {
       'Cerrar',
       { duration: 3000 },
     );
+  }
+
+  /**
+   * Avisos del banner de éxito (F04 spec-ui D1, D2). Las etiquetas salen de la lista de informes
+   * pendientes que había al enviar: la respuesta solo trae `informeEntregadoId`.
+   */
+  private buildReviewerNotices(created: CreatedMeeting): string[] {
+    const notices: string[] = [];
+    const omitted = created.omittedInformeReviewers;
+    if (omitted.length > 0) {
+      notices.push(
+        `${omitted.length} evaluador(es) no se asignaron a los informes por estar inactivos. ` +
+          'La Secretaría recibió el detalle por correo.',
+      );
+      const perReport = new Map<number, number>();
+      for (const o of omitted) {
+        perReport.set(o.informeEntregadoId, (perReport.get(o.informeEntregadoId) ?? 0) + 1);
+      }
+      for (const [id, count] of perReport) {
+        notices.push(`Informe ${this.describeReport(id)}: ${count} evaluador(es) omitido(s).`);
+      }
+    }
+    for (const id of created.informesSinRevisores) {
+      notices.push(`El informe ${this.describeReport(id)} quedó sin revisores activos.`);
+    }
+    return notices;
+  }
+
+  /** «CEISH-2026-042 Informe de avance n.º 2»; si no está en la lista, «con ID {id}». */
+  private describeReport(informeEntregadoId: number): string {
+    const r = this.pendingFollowUpReports().find(
+      (p) => p.informeEntregadoId === informeEntregadoId,
+    );
+    if (!r) return `con ID ${informeEntregadoId}`;
+    return `${r.ceishCode ?? 'Sin código'} ${this.reportLabel(r)}`;
   }
 
   private showError(err: unknown) {

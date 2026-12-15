@@ -4,9 +4,12 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, throwError } from 'rxjs';
 import { IMeetingRepositoryPort } from '@domain/ports/IMeetingRepositoryPort';
 import {
+  CreatedMeeting,
   Meeting,
   MeetingApiError,
   MeetingPlaceOption,
+  MeetingProtocol,
+  PendingFollowUpReport,
   PendingProtocol,
 } from '@domain/entities/meeting.entity';
 import { CallsManagementPage } from './calls-management.page';
@@ -60,6 +63,57 @@ const PENDING: PendingProtocol[] = [
   },
 ];
 
+const REPORTS: PendingFollowUpReport[] = [
+  {
+    informeEntregadoId: 7,
+    ceishCode: 'CEISH-2026-042',
+    title: 'Estudio C',
+    tipoHito: 'INFORME_AVANCE',
+    numeroSecuencia: 2,
+    fechaEntrega: '2026-12-10T12:00:00.000Z',
+    investigatorName: 'Investigadora de prueba',
+  },
+  {
+    informeEntregadoId: 9,
+    ceishCode: 'CEISH-2026-050',
+    title: 'Estudio D',
+    tipoHito: 'INFORME_FINAL',
+    numeroSecuencia: 1,
+    fechaEntrega: null,
+    investigatorName: null,
+  },
+];
+
+const CREATED: CreatedMeeting = {
+  id: '22222222-3333-4444-8555-666666666666',
+  meetingNumber: 'CEISH-ORD-004-2026',
+  sessionType: 'ORDINARIA',
+  meetingDate: '2026-11-18T14:00:00.000Z',
+  evalSubmissionDeadline: '2026-11-11T23:59:00.000Z',
+  agendaPdfUrl: '/api/evaluations/meetings/22222222-3333-4444-8555-666666666666/pdf',
+  omittedInformeReviewers: [],
+  informesSinRevisores: [],
+};
+
+function item(order: number, extra: Partial<MeetingProtocol>): MeetingProtocol {
+  return {
+    order,
+    protocolId: null,
+    versionId: null,
+    versionNumber: null,
+    ceishCode: null,
+    title: null,
+    studyType: null,
+    investigatorName: null,
+    normativeDeadline: null,
+    itemTipo: 'PROTOCOLO',
+    informeEntregadoId: null,
+    tipoHito: null,
+    numeroSecuencia: null,
+    ...extra,
+  };
+}
+
 describe('CallsManagementPage', () => {
   let fixture: ComponentFixture<CallsManagementPage>;
   let page: CallsManagementPage;
@@ -67,13 +121,19 @@ describe('CallsManagementPage', () => {
   let snackBar: jasmine.SpyObj<MatSnackBar>;
 
   function setup(
-    opts: { meetings?: Meeting[]; total?: number; places?: MeetingPlaceOption[] } = {},
+    opts: {
+      meetings?: Meeting[];
+      total?: number;
+      places?: MeetingPlaceOption[];
+      reports?: PendingFollowUpReport[];
+    } = {},
   ) {
     const meetings = opts.meetings ?? [];
     repo = jasmine.createSpyObj<IMeetingRepositoryPort>('IMeetingRepositoryPort', [
       'list',
       'getById',
       'getPendingProtocols',
+      'getPendingFollowUpReports',
       'getPlaces',
       'create',
       'calculateEvalDate',
@@ -83,6 +143,7 @@ describe('CallsManagementPage', () => {
       of({ items: meetings, meta: { total: opts.total ?? meetings.length, page: 1, limit: 10 } }),
     );
     repo.getPendingProtocols.and.returnValue(of(PENDING));
+    repo.getPendingFollowUpReports.and.returnValue(of(opts.reports ?? REPORTS));
     repo.getPlaces.and.returnValue(of(opts.places ?? [PLACE]));
     repo.calculateEvalDate.and.returnValue(of('2026-11-11T23:59:00.000Z'));
     snackBar = jasmine.createSpyObj<MatSnackBar>('MatSnackBar', ['open']);
@@ -112,16 +173,7 @@ describe('CallsManagementPage', () => {
 
   it('crea la reunión enviando locationId y protocolVersionIds desde versionId', () => {
     setup();
-    repo.create.and.returnValue(
-      of({
-        id: '22222222-3333-4444-8555-666666666666',
-        meetingNumber: 'CEISH-ORD-004-2026',
-        sessionType: 'ORDINARIA',
-        meetingDate: '2026-11-18T14:00:00.000Z',
-        evalSubmissionDeadline: '2026-11-11T23:59:00.000Z',
-        agendaPdfUrl: '/api/evaluations/meetings/22222222-3333-4444-8555-666666666666/pdf',
-      }),
-    );
+    repo.create.and.returnValue(of(CREATED));
 
     page.toggleCreateForm(true);
     page.callForm.patchValue({ meetingDate: '2026-11-18T09:00', locationId: PLACE.id });
@@ -140,6 +192,7 @@ describe('CallsManagementPage', () => {
     });
     expect(Object.keys(dto)).not.toContain('callNumber');
     expect(Object.keys(dto)).not.toContain('agenda');
+    expect(Object.keys(dto)).not.toContain('followUpReportIds');
 
     fixture.detectChanges();
     expect(page.lastCreated()?.meetingNumber).toBe('CEISH-ORD-004-2026');
@@ -264,5 +317,187 @@ describe('CallsManagementPage', () => {
 
     expect(repo.getById).toHaveBeenCalledOnceWith('6f1c2a10-1b2c-4d3e-8f90-0a1b2c3d4e5f');
     expect(text('[data-testid="meeting-detail"]')).toContain('Convocatoria CEISH-ORD-003-2026');
+  });
+
+  describe('informes de seguimiento (F04-T01)', () => {
+    const root = () => fixture.nativeElement as HTMLElement;
+    const submitButton = () => root().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+    it('lista los informes pendientes con su etiqueta, fecha de entrega e investigador', () => {
+      setup();
+      page.toggleCreateForm(true);
+      fixture.detectChanges();
+      const list = text('[data-testid="pending-follow-up-reports"]') ?? '';
+      expect(repo.getPendingFollowUpReports).toHaveBeenCalledTimes(1);
+      expect(list).toContain('CEISH-2026-042 — Estudio C');
+      expect(list).toContain('Informe de avance n.º 2');
+      expect(list).toContain('Entregado: 10/12/2026');
+      expect(list).toContain('IP: Investigadora de prueba');
+      expect(list).toContain('Informe final n.º 1');
+    });
+
+    it('sin informes muestra la frase vacía', () => {
+      setup({ reports: [] });
+      page.toggleCreateForm(true);
+      fixture.detectChanges();
+      expect(text('[data-testid="pending-follow-up-reports"]')).toBe(
+        'No hay informes de seguimiento listos para agendar.',
+      );
+    });
+
+    it('con solo informes habilita el envío y manda followUpReportIds sin protocolVersionIds', () => {
+      setup();
+      repo.create.and.returnValue(of(CREATED));
+      page.toggleCreateForm(true);
+      page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
+      page.onToggleReport(7);
+      fixture.detectChanges();
+      expect(submitButton().disabled).toBeFalse();
+      expect(root().textContent).toContain('CEISH-2026-042: Informe de avance n.º 2');
+
+      page.onSubmitCall();
+      const dto = repo.create.calls.mostRecent().args[0];
+      expect(dto.followUpReportIds).toEqual([7]);
+      expect(Object.keys(dto)).not.toContain('protocolVersionIds');
+    });
+
+    it('sin protocolos ni informes el botón queda deshabilitado y no se envía', () => {
+      setup();
+      page.toggleCreateForm(true);
+      page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
+      fixture.detectChanges();
+      expect(submitButton().disabled).toBeTrue();
+
+      page.onSubmitCall();
+      expect(repo.create).not.toHaveBeenCalled();
+      expect(snackBar.open).toHaveBeenCalledWith(
+        '⚠️ Debe seleccionar al menos un protocolo o informe de seguimiento.',
+        'Cerrar',
+        { duration: 4000 },
+      );
+    });
+
+    it('tras crear recarga los protocolos pendientes y los informes pendientes', () => {
+      setup();
+      repo.create.and.returnValue(of(CREATED));
+      page.toggleCreateForm(true);
+      page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
+      page.onToggleReport(7);
+      page.onSubmitCall();
+      expect(repo.getPendingProtocols).toHaveBeenCalledTimes(2);
+      expect(repo.getPendingFollowUpReports).toHaveBeenCalledTimes(2);
+    });
+
+    it('con revisores omitidos muestra el aviso ámbar dentro del banner de éxito', () => {
+      setup();
+      repo.create.and.returnValue(
+        of({
+          ...CREATED,
+          omittedInformeReviewers: [
+            { informeEntregadoId: 7, evaluatorId: 31, reason: 'USUARIO_INACTIVO' },
+            { informeEntregadoId: 7, evaluatorId: 32, reason: 'PERFIL_INACTIVO' },
+          ],
+          informesSinRevisores: [9],
+        }),
+      );
+      page.toggleCreateForm(true);
+      page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
+      page.onToggleReport(7);
+      page.onToggleReport(9);
+      page.onSubmitCall();
+      fixture.detectChanges();
+
+      const notice = root().querySelector(
+        '[data-testid="meeting-created"] [data-testid="informe-reviewers-notice"]',
+      );
+      expect(notice).not.toBeNull();
+      const items = Array.from(notice!.querySelectorAll('li')).map((li) => li.textContent?.trim());
+      expect(items).toEqual([
+        '2 evaluador(es) no se asignaron a los informes por estar inactivos. La Secretaría recibió el detalle por correo.',
+        'Informe CEISH-2026-042 Informe de avance n.º 2: 2 evaluador(es) omitido(s).',
+        'El informe CEISH-2026-050 Informe final n.º 1 quedó sin revisores activos.',
+      ]);
+      expect(notice!.textContent).not.toContain('no fueron notificados');
+    });
+
+    it('sin omitidos no muestra el aviso ámbar', () => {
+      setup();
+      repo.create.and.returnValue(of(CREATED));
+      page.toggleCreateForm(true);
+      page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
+      page.onToggleProtocol(87);
+      page.onSubmitCall();
+      fixture.detectChanges();
+      expect(text('[data-testid="meeting-created"]')).toContain('CEISH-ORD-004-2026');
+      expect(root().querySelector('[data-testid="informe-reviewers-notice"]')).toBeNull();
+    });
+
+    it('muestra el error INFORME_YA_AGENDADO con su texto', () => {
+      setup();
+      repo.create.and.returnValue(
+        throwError(() => new MeetingApiError('INFORME_YA_AGENDADO', 'INFORME_YA_AGENDADO', 409)),
+      );
+      page.toggleCreateForm(true);
+      page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
+      page.onToggleReport(7);
+      page.onSubmitCall();
+      fixture.detectChanges();
+      expect(text('[data-testid="meeting-error"] span')).toBe(
+        'Uno o más informes de seguimiento ya están agendados en otra convocatoria.',
+      );
+    });
+
+    function openDetail(protocols: MeetingProtocol[]) {
+      setup({ meetings: [meeting('m1', null, 'CEISH-ORD-003-2026')] });
+      repo.getById.and.returnValue(of({ ...meeting('m1', null, 'CEISH-ORD-003-2026'), protocols }));
+      page.onViewCall(page.meetings()[0]);
+      fixture.detectChanges();
+    }
+
+    it('detalle: los informes van en la Sección III con «Informe de avance n.º 2»', () => {
+      openDetail([
+        item(1, { ceishCode: 'CEISH-2026-015', title: 'Estudio A' }),
+        item(2, {
+          itemTipo: 'INFORME_SEGUIMIENTO',
+          informeEntregadoId: 7,
+          ceishCode: 'CEISH-2026-042',
+          title: 'Estudio C',
+          tipoHito: 'INFORME_AVANCE',
+          numeroSecuencia: 2,
+        }),
+      ]);
+      const reports = text('[data-testid="detail-reports"] tbody') ?? '';
+      expect(text('[data-testid="meeting-detail"]')).toContain('III. Informes de seguimiento');
+      expect(reports).toContain('CEISH-2026-042');
+      expect(reports).toContain('Informe de avance n.º 2');
+      expect(reports).not.toContain('CEISH-2026-015');
+    });
+
+    it('detalle: la Sección II solo tiene protocolos y la III no aparece si no hay informes', () => {
+      openDetail([
+        item(1, { ceishCode: 'CEISH-2026-015', title: 'Estudio A' }),
+        item(2, { itemTipo: null, ceishCode: 'CEISH-2025-001', title: 'Estudio antiguo' }),
+      ]);
+      const protocols = text('[data-testid="detail-protocols"] tbody') ?? '';
+      expect(protocols).toContain('CEISH-2026-015');
+      expect(protocols).toContain('CEISH-2025-001');
+      expect(root().querySelector('[data-testid="detail-reports"]')).toBeNull();
+    });
+
+    it('detalle mixto: el informe no aparece en la Sección II', () => {
+      openDetail([
+        item(1, { ceishCode: 'CEISH-2026-015', title: 'Estudio A' }),
+        item(2, {
+          itemTipo: 'INFORME_SEGUIMIENTO',
+          informeEntregadoId: 7,
+          ceishCode: 'CEISH-2026-042',
+          tipoHito: 'INFORME_AVANCE',
+          numeroSecuencia: 2,
+        }),
+      ]);
+      const protocols = text('[data-testid="detail-protocols"] tbody') ?? '';
+      expect(protocols).toContain('CEISH-2026-015');
+      expect(protocols).not.toContain('CEISH-2026-042');
+    });
   });
 });

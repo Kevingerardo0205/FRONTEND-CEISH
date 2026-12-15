@@ -14,6 +14,7 @@ import {
   MeetingPlaceOption,
   NextMeeting,
   PaginatedMeetings,
+  PendingFollowUpReport,
   PendingProtocol,
 } from '@domain/entities/meeting.entity';
 import { ApiClientService } from '@infrastructure/api/api-client.service';
@@ -21,7 +22,14 @@ import { ENDPOINTS } from '@infrastructure/api/endpoints.constant';
 import { MeetingMapper } from '@infrastructure/mappers/meeting.mapper';
 import { environment } from 'src/environments/environment';
 
-const KNOWN_CODES: MeetingErrorCode[] = ['VERSIONES_DUPLICADAS', 'SEGUIMIENTO_NO_DISPONIBLE'];
+const KNOWN_CODES: MeetingErrorCode[] = [
+  'VERSIONES_DUPLICADAS',
+  'REPORTES_DUPLICADOS',
+  'INFORME_NO_ENCONTRADO',
+  'INFORME_NO_PRESENTADO',
+  'INFORME_YA_AGENDADO',
+  'ORDEN_DEL_DIA_VACIO',
+];
 
 @Injectable({
   providedIn: 'root',
@@ -51,6 +59,14 @@ export class MeetingApiAdapter extends IMeetingRepositoryPort {
     );
   }
 
+  /** GET /meetings/pending-follow-up-reports (TSK-016-SG08b). */
+  getPendingFollowUpReports(): Observable<PendingFollowUpReport[]> {
+    return this.apiClient.get<unknown>(ENDPOINTS.MEETINGS.PENDING_FOLLOW_UP_REPORTS).pipe(
+      map((res) => MeetingMapper.toPendingFollowUpReports(stripTransportEnvelope(res))),
+      toMeetingError(),
+    );
+  }
+
   /** Sin parámetros: el backend devuelve solo lugares activos. */
   getPlaces(): Observable<MeetingPlaceOption[]> {
     return this.apiClient.get<unknown>(ENDPOINTS.MEETINGS.PLACES).pipe(
@@ -69,6 +85,7 @@ export class MeetingApiAdapter extends IMeetingRepositoryPort {
     }
     if (dto.locationId !== undefined) body.locationId = dto.locationId;
     if (dto.protocolVersionIds !== undefined) body.protocolVersionIds = dto.protocolVersionIds;
+    if (dto.followUpReportIds !== undefined) body.followUpReportIds = dto.followUpReportIds;
 
     return this.apiClient.post<unknown>(ENDPOINTS.MEETINGS.BASE, body).pipe(
       map((res) => MeetingMapper.toCreated(stripTransportEnvelope(res))),

@@ -76,6 +76,7 @@ export const ENDPOINTS = {
     BASE: '/evaluations/meetings',
     BY_ID: (id: string) => `/evaluations/meetings/${id}`,
     PENDING_PROTOCOLS: '/evaluations/meetings/pending-protocols',
+    PENDING_FOLLOW_UP_REPORTS: '/evaluations/meetings/pending-follow-up-reports', // TSK-016-SG08b
     PLACES: '/evaluations/meetings/places',
     CALCULATE_EVAL_DATE: '/evaluations/meetings/calculate-eval-date',
     PDF: (id: string) => `/evaluations/meetings/${id}/pdf`,

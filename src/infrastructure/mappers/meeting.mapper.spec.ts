@@ -139,6 +139,11 @@ describe('MeetingMapper', () => {
                 studyType: 'OBSERVACIONAL',
                 investigatorName: 'Ana Pérez',
                 normativeDeadline: '2026-11-20T00:00:00.000Z',
+                itemTipo: 'PROTOCOLO',
+                informeEntregadoId: null,
+                tipoHito: null,
+                numeroSecuencia: null,
+                tipoPuntoAgenda: null,
               },
               {
                 order: 2,
@@ -150,6 +155,11 @@ describe('MeetingMapper', () => {
                 studyType: null,
                 investigatorName: null,
                 normativeDeadline: null,
+                itemTipo: null,
+                informeEntregadoId: null,
+                tipoHito: null,
+                numeroSecuencia: null,
+                tipoPuntoAgenda: null,
               },
             ],
           },
@@ -168,6 +178,10 @@ describe('MeetingMapper', () => {
           studyType: 'OBSERVACIONAL',
           investigatorName: 'Ana Pérez',
           normativeDeadline: '2026-11-20T00:00:00.000Z',
+          itemTipo: 'PROTOCOLO',
+          informeEntregadoId: null,
+          tipoHito: null,
+          numeroSecuencia: null,
         },
         {
           order: 2,
@@ -179,8 +193,114 @@ describe('MeetingMapper', () => {
           studyType: null,
           investigatorName: null,
           normativeDeadline: null,
+          itemTipo: null,
+          informeEntregadoId: null,
+          tipoHito: null,
+          numeroSecuencia: null,
         },
       ]);
+    });
+
+    it('mapea un informe de seguimiento con sus campos y los de protocolo en null (SG08b)', () => {
+      const detail = MeetingMapper.toDetail({
+        ...SUMMARY_WITH_PLACE,
+        protocols: [
+          {
+            order: 3,
+            protocolId: null,
+            versionId: null,
+            versionNumber: null,
+            ceishCode: 'CEISH-2026-042',
+            title: 'Estudio C',
+            studyType: null,
+            investigatorName: 'Investigadora de prueba',
+            normativeDeadline: null,
+            itemTipo: 'INFORME_SEGUIMIENTO',
+            informeEntregadoId: 7,
+            tipoHito: 'INFORME_AVANCE',
+            numeroSecuencia: 2,
+            tipoPuntoAgenda: 'INFORME_AVANCE',
+          },
+        ],
+      });
+      expect(detail.protocols).toEqual([
+        {
+          order: 3,
+          protocolId: null,
+          versionId: null,
+          versionNumber: null,
+          ceishCode: 'CEISH-2026-042',
+          title: 'Estudio C',
+          studyType: null,
+          investigatorName: 'Investigadora de prueba',
+          normativeDeadline: null,
+          itemTipo: 'INFORME_SEGUIMIENTO',
+          informeEntregadoId: 7,
+          tipoHito: 'INFORME_AVANCE',
+          numeroSecuencia: 2,
+        },
+      ]);
+      expect(Object.keys(detail.protocols[0])).not.toContain('tipoPuntoAgenda');
+    });
+
+    it('sin los campos de SG08b (respuesta anterior) los deja en null', () => {
+      const detail = MeetingMapper.toDetail({
+        ...SUMMARY_WITH_PLACE,
+        protocols: [
+          {
+            order: 1,
+            protocolId: 15,
+            versionId: 42,
+            versionNumber: 1,
+            ceishCode: 'CEISH-2026-015',
+            title: 'Estudio A',
+            studyType: null,
+            investigatorName: null,
+            normativeDeadline: null,
+          },
+        ],
+      });
+      expect(detail.protocols[0]).toEqual(
+        jasmine.objectContaining({
+          itemTipo: null,
+          informeEntregadoId: null,
+          tipoHito: null,
+          numeroSecuencia: null,
+        }),
+      );
+    });
+
+    it('falla si itemTipo o tipoHito están fuera del contrato', () => {
+      const item = {
+        order: 1,
+        protocolId: null,
+        versionId: null,
+        versionNumber: null,
+        ceishCode: null,
+        title: null,
+        studyType: null,
+        investigatorName: null,
+        normativeDeadline: null,
+        informeEntregadoId: null,
+        tipoHito: null,
+        numeroSecuencia: null,
+      };
+      expect(() =>
+        MeetingMapper.toDetail({
+          ...SUMMARY_WITH_PLACE,
+          protocols: [{ ...item, itemTipo: 'OTRO' }],
+        }),
+      ).toThrowMatching(
+        (e) => e instanceof MeetingContractError && e.path === 'data.protocols[0].itemTipo',
+      );
+      expect(() =>
+        MeetingMapper.toDetail({
+          ...SUMMARY_WITH_PLACE,
+          protocols: [{ ...item, itemTipo: 'INFORME_SEGUIMIENTO', tipoHito: 'INFORME_FIN' }],
+        }),
+      ).toThrowMatching(
+        (e) => e instanceof MeetingContractError && e.path === 'data.protocols[0].tipoHito',
+      );
     });
 
     it('falla si protocols no es un array', () => {
@@ -295,7 +415,149 @@ describe('MeetingMapper', () => {
         meetingDate: '2026-11-18T14:00:00.000Z',
         evalSubmissionDeadline: '2026-11-11T23:59:00.000Z',
         agendaPdfUrl: '/api/evaluations/meetings/22222222-3333-4444-8555-666666666666/pdf',
+        omittedInformeReviewers: [],
+        informesSinRevisores: [],
       });
+    });
+
+    const CREATED_DATA = {
+      id: '22222222-3333-4444-8555-666666666666',
+      meetingNumber: 'CEISH-ORD-004-2026',
+      sessionType: 'ORDINARIA',
+      meetingDate: '2026-11-18T14:00:00.000Z',
+      evalSubmissionDeadline: null,
+      agendaPdfUrl: '/api/evaluations/meetings/22222222-3333-4444-8555-666666666666/pdf',
+    };
+
+    it('lee omittedInformeReviewers como lista y los informes sin revisores de advertencias (SG08c)', () => {
+      const created = MeetingMapper.toCreated({
+        statusCode: 201,
+        message: 'OK',
+        data: {
+          ...CREATED_DATA,
+          omittedInformeReviewers: [
+            { informeEntregadoId: 7, evaluatorId: 31, reason: 'USUARIO_INACTIVO' },
+            { informeEntregadoId: 7, evaluatorId: 32, reason: 'PERFIL_INACTIVO' },
+          ],
+        },
+        advertencias: [
+          'Otra advertencia',
+          'INFORME_SIN_REVISORES: El informe de seguimiento con ID 9 quedó sin revisores activos; la Secretaría fue avisada.',
+        ],
+      });
+      expect(created.omittedInformeReviewers).toEqual([
+        { informeEntregadoId: 7, evaluatorId: 31, reason: 'USUARIO_INACTIVO' },
+        { informeEntregadoId: 7, evaluatorId: 32, reason: 'PERFIL_INACTIVO' },
+      ]);
+      expect(created.informesSinRevisores).toEqual([9]);
+    });
+
+    it('omittedInformeReviewers vacío → []', () => {
+      const created = MeetingMapper.toCreated({
+        statusCode: 201,
+        message: 'OK',
+        data: { ...CREATED_DATA, omittedInformeReviewers: [] },
+        advertencias: [],
+      });
+      expect(created.omittedInformeReviewers).toEqual([]);
+      expect(created.informesSinRevisores).toEqual([]);
+    });
+
+    it('omittedInformeReviewers que no es lista (número) → MeetingContractError', () => {
+      expect(() =>
+        MeetingMapper.toCreated({
+          statusCode: 201,
+          message: 'OK',
+          data: { ...CREATED_DATA, omittedInformeReviewers: 2 },
+        }),
+      ).toThrowMatching(
+        (e) => e instanceof MeetingContractError && e.path === 'data.omittedInformeReviewers',
+      );
+    });
+
+    it('rechaza un omitido con reason fuera del contrato', () => {
+      expect(() =>
+        MeetingMapper.toCreated({
+          statusCode: 201,
+          message: 'OK',
+          data: {
+            ...CREATED_DATA,
+            omittedInformeReviewers: [{ informeEntregadoId: 7, evaluatorId: 31, reason: 'OTRO' }],
+          },
+        }),
+      ).toThrowMatching(
+        (e) =>
+          e instanceof MeetingContractError && e.path === 'data.omittedInformeReviewers[0].reason',
+      );
+    });
+  });
+
+  describe('toPendingFollowUpReports (GET /meetings/pending-follow-up-reports)', () => {
+    it('mapea cada informe 1:1', () => {
+      const list = MeetingMapper.toPendingFollowUpReports({
+        statusCode: 200,
+        message: 'OK',
+        data: [
+          {
+            informeEntregadoId: 7,
+            ceishCode: 'CEISH-2026-042',
+            title: 'Estudio C',
+            tipoHito: 'INFORME_AVANCE',
+            numeroSecuencia: 2,
+            fechaEntrega: '2026-12-10T00:00:00.000Z',
+            investigatorName: 'Investigadora de prueba',
+          },
+          {
+            informeEntregadoId: 8,
+            ceishCode: null,
+            title: null,
+            tipoHito: 'INFORME_FINAL',
+            numeroSecuencia: 1,
+            fechaEntrega: null,
+            investigatorName: null,
+          },
+        ],
+      });
+      expect(list).toEqual([
+        {
+          informeEntregadoId: 7,
+          ceishCode: 'CEISH-2026-042',
+          title: 'Estudio C',
+          tipoHito: 'INFORME_AVANCE',
+          numeroSecuencia: 2,
+          fechaEntrega: '2026-12-10T00:00:00.000Z',
+          investigatorName: 'Investigadora de prueba',
+        },
+        {
+          informeEntregadoId: 8,
+          ceishCode: null,
+          title: null,
+          tipoHito: 'INFORME_FINAL',
+          numeroSecuencia: 1,
+          fechaEntrega: null,
+          investigatorName: null,
+        },
+      ]);
+    });
+
+    it('rechaza tipoHito fuera del contrato (INFORME_FIN)', () => {
+      expect(() =>
+        MeetingMapper.toPendingFollowUpReports({
+          statusCode: 200,
+          message: 'OK',
+          data: [
+            {
+              informeEntregadoId: 7,
+              ceishCode: null,
+              title: null,
+              tipoHito: 'INFORME_FIN',
+              numeroSecuencia: 1,
+              fechaEntrega: null,
+              investigatorName: null,
+            },
+          ],
+        }),
+      ).toThrowMatching((e) => e instanceof MeetingContractError && e.path === 'data[0].tipoHito');
     });
   });
 
