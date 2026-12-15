@@ -69,19 +69,19 @@ Specs (una por archivo de código):
 
 ### Mutaciones
 
-Corridas solo sobre `src/features/follow-up/**/*.spec.ts` (37 pruebas). Las salidas se filtraron
-por la línea `TOTAL`, así que solo quedó registrado el nombre de una de las pruebas que fallaron
-(fila 1). En las demás filas el nombre no se capturó; la prueba indicada es la prevista para esa
-mutación, no una medición.
+Corridas el 15/12/2026, solo sobre `src/features/follow-up/**/*.spec.ts` (37 pruebas), con
+`npx ng test --watch=false --browsers=ChromeHeadless --include=...`. Los nombres salen de las
+líneas `… FAILED` de la salida completa. Cada mutación se revirtió editando; `git diff --stat src/`
+quedó vacío tras cada una.
 
-| Mutación | Regla rota | Prueba que falla | Tests X/Y |
+| Mutación | Regla rota | Pruebas que fallan (nombre medido) | Tests X/Y |
 |---|---|---|---|
-| Quitar `OBSERVADO` de `esSubible` | Solo `PENDIENTE` y `OBSERVADO` habilitan subida | `FollowUpStagePage muestra recuadro ámbar con estado OBSERVADO y pronunciamiento OBSERVADO` (visto en la salida) y 4 más, sin capturar | 5 FAILED, 32 SUCCESS |
-| Eliminar la llamada a `validarArchivoInforme` en `execute` | PDF y ≤10 MB antes de cualquier petición | no capturado (prevista: `falla con estado OBSERVADO si validarArchivoInforme rechaza el archivo`) | 1 FAILED, 36 SUCCESS |
-| Quitar el PUT (`subirArchivo`) e ir directo a `enviarInforme` | 3 pasos en orden sin saltar el PUT | no capturado (prevista: `flujo exitoso: emite completado y llama a enviarInforme tras el PUT`) | 1 FAILED, 36 SUCCESS |
-| Absorber el error de `solicitarSubidaInforme` con `catchError` | Error en paso 1 no llama a `enviarInforme` | no capturado (prevista: `error en upload-url no llama a enviarInforme`) | 1 FAILED, 36 SUCCESS |
-| Quitar `esInvestigador()` de la condición del botón Subir | Solo el INVESTIGADOR puede subir (D3) | no capturado (prevista: `no muestra el botón Subir con rol SECRETARIA`) | 1 FAILED, 36 SUCCESS |
-| No llamar `cargarAgenda()` tras subida exitosa | Agenda se recarga tras subida exitosa (D5) | no capturado (prevista: `recarga la agenda tras subida exitosa`) | 1 FAILED, 36 SUCCESS |
+| Quitar `OBSERVADO` de `esSubible` | Solo `PENDIENTE` y `OBSERVADO` habilitan subida | `EstadoHito esSubible devuelve true solo para PENDIENTE y OBSERVADO`; `AgendaProtocolo (estructura) el hito con informe y pronunciamiento OBSERVADO es subible`; `SubirInformeHitoUseCase acepta estado OBSERVADO como subible`; `SubirInformeHitoUseCase falla con estado OBSERVADO si validarArchivoInforme rechaza el archivo`; `FollowUpStagePage muestra recuadro ámbar con estado OBSERVADO y pronunciamiento OBSERVADO` | 5 FAILED, 32 SUCCESS |
+| Eliminar la llamada a `validarArchivoInforme` en `execute` | PDF y ≤10 MB antes de cualquier petición | `SubirInformeHitoUseCase falla con estado OBSERVADO si validarArchivoInforme rechaza el archivo` | 1 FAILED, 36 SUCCESS |
+| Quitar el PUT (`subirArchivo`) e ir directo a `enviarInforme` | 3 pasos en orden sin saltar el PUT | `SubirInformeHitoUseCase flujo exitoso: emite completado y llama a enviarInforme tras el PUT` | 1 FAILED, 36 SUCCESS |
+| Absorber el error de `solicitarSubidaInforme` con `catchError` | Error en paso 1 no llama a `enviarInforme` | `SubirInformeHitoUseCase error en upload-url no llama a enviarInforme` | 1 FAILED, 36 SUCCESS |
+| Quitar `esInvestigador()` de la condición del botón Subir | Solo el INVESTIGADOR puede subir (D3) | `FollowUpStagePage no muestra el botón Subir con rol SECRETARIA` | 1 FAILED, 36 SUCCESS |
+| No llamar `cargarAgenda()` tras subida exitosa | Agenda se recarga tras subida exitosa (D5) | `FollowUpStagePage recarga la agenda tras subida exitosa` | 1 FAILED, 36 SUCCESS |
 
 ### Ruta `follow-up` (revisión del 15/12/2026)
 
