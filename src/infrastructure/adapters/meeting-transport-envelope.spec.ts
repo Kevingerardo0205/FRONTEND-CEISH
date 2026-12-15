@@ -206,7 +206,11 @@ describe('MeetingApiAdapter: doble envoltorio de transporte', () => {
   it('create() [payload sintético, no capturado del backend real]: devuelve la reunión creada', () => {
     const { result, error } = run(CASES[4], SYNTHETIC_CREATE);
     expect(error).toBeUndefined();
-    expect(result).toEqual(SYNTHETIC_CREATE.data.data);
+    expect(result).toEqual({
+      ...SYNTHETIC_CREATE.data.data,
+      omittedInformeReviewers: [],
+      informesSinRevisores: [],
+    });
   });
 
   it('calculateEvalDate() [payload sintético, no capturado del backend real]: devuelve la fecha sugerida', () => {

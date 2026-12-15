@@ -1,7 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { MeetingApiError, MeetingContractError } from '@domain/entities/meeting.entity';
+import {
+  CreatedMeeting,
+  MeetingApiError,
+  MeetingContractError,
+} from '@domain/entities/meeting.entity';
 import { MeetingApiAdapter, normalizeMeetingError } from './meeting-api.adapter';
 
 const MEETING = {
@@ -83,6 +87,11 @@ describe('MeetingApiAdapter', () => {
             studyType: null,
             investigatorName: null,
             normativeDeadline: null,
+            itemTipo: 'PROTOCOLO',
+            informeEntregadoId: null,
+            tipoHito: null,
+            numeroSecuencia: null,
+            tipoPuntoAgenda: null,
           },
         ],
       },
@@ -113,6 +122,33 @@ describe('MeetingApiAdapter', () => {
       ],
     });
     expect(versionIds).toEqual([87]);
+  });
+
+  it('getPendingFollowUpReports() llama a /meetings/pending-follow-up-reports', () => {
+    let ids: number[] = [];
+    adapter
+      .getPendingFollowUpReports()
+      .subscribe((list) => (ids = list.map((r) => r.informeEntregadoId)));
+
+    const req = httpMock.expectOne('/api/evaluations/meetings/pending-follow-up-reports');
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.keys()).toEqual([]);
+    req.flush({
+      statusCode: 200,
+      message: 'OK',
+      data: [
+        {
+          informeEntregadoId: 7,
+          ceishCode: 'CEISH-2026-042',
+          title: 'Estudio C',
+          tipoHito: 'INFORME_AVANCE',
+          numeroSecuencia: 2,
+          fechaEntrega: '2026-12-10T00:00:00.000Z',
+          investigatorName: null,
+        },
+      ],
+    });
+    expect(ids).toEqual([7]);
   });
 
   it('getPlaces() hace GET /meetings/places SIN query params (sin includeInactive)', () => {
@@ -161,13 +197,7 @@ describe('MeetingApiAdapter', () => {
       locationId: '9a8b7c6d-0000-4000-8000-000000000001',
       protocolVersionIds: [87, 42],
     });
-    for (const forbidden of [
-      'callNumber',
-      'meetingNumber',
-      'agenda',
-      'followUpReportIds',
-      'meetingPlace',
-    ]) {
+    for (const forbidden of ['callNumber', 'meetingNumber', 'agenda', 'meetingPlace']) {
       expect(Object.keys(req.request.body)).not.toContain(forbidden);
     }
     req.flush({
@@ -183,6 +213,82 @@ describe('MeetingApiAdapter', () => {
       },
     });
     expect(meetingNumber).toBe('CEISH-ORD-004-2026');
+  });
+
+  it('create() envía followUpReportIds junto a protocolVersionIds', () => {
+    let created: CreatedMeeting | undefined;
+    let error: unknown;
+    adapter
+      .create({
+        sessionType: 'ORDINARIA',
+        meetingDate: '2026-11-18T14:00:00.000Z',
+        protocolVersionIds: [87],
+        followUpReportIds: [3, 7],
+      })
+      .subscribe({ next: (c) => (created = c), error: (e) => (error = e) });
+    const req = httpMock.expectOne('/api/evaluations/meetings');
+    expect(req.request.body).toEqual({
+      sessionType: 'ORDINARIA',
+      meetingDate: '2026-11-18T14:00:00.000Z',
+      protocolVersionIds: [87],
+      followUpReportIds: [3, 7],
+    });
+    req.flush({
+      statusCode: 201,
+      message: 'OK',
+      data: {
+        id: '44444444-3333-4444-8555-666666666666',
+        meetingNumber: 'CEISH-ORD-005-2026',
+        sessionType: 'ORDINARIA',
+        meetingDate: '2026-11-18T14:00:00.000Z',
+        evalSubmissionDeadline: null,
+        agendaPdfUrl: '/api/evaluations/meetings/44444444-3333-4444-8555-666666666666/pdf',
+        omittedInformeReviewers: [],
+      },
+      advertencias: [],
+    });
+    expect(error).toBeUndefined();
+    expect(created?.omittedInformeReviewers).toEqual([]);
+  });
+
+  it('create() traduce 400 ORDEN_DEL_DIA_VACIO a MeetingApiError tipado', () => {
+    let error: MeetingApiError | undefined;
+    adapter
+      .create({ sessionType: 'ORDINARIA', meetingDate: '2026-11-18T14:00:00.000Z' })
+      .subscribe({ error: (e) => (error = e) });
+    httpMock.expectOne('/api/evaluations/meetings').flush(
+      {
+        statusCode: 400,
+        message:
+          'ORDEN_DEL_DIA_VACIO: La convocatoria debe incluir al menos un punto en el orden del día.',
+        error: 'Bad Request',
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    expect(error?.code).toBe('ORDEN_DEL_DIA_VACIO');
+    expect(error?.status).toBe(400);
+  });
+
+  it('create() traduce 409 INFORME_YA_AGENDADO a MeetingApiError tipado', () => {
+    let error: MeetingApiError | undefined;
+    adapter
+      .create({
+        sessionType: 'ORDINARIA',
+        meetingDate: '2026-11-18T14:00:00.000Z',
+        followUpReportIds: [7],
+      })
+      .subscribe({ error: (e) => (error = e) });
+    httpMock.expectOne('/api/evaluations/meetings').flush(
+      {
+        statusCode: 409,
+        message:
+          'INFORME_YA_AGENDADO: El informe con ID 7 ya está incluido en una convocatoria activa.',
+        error: 'Conflict',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    expect(error?.code).toBe('INFORME_YA_AGENDADO');
+    expect(error?.status).toBe(409);
   });
 
   it('create() omite los opcionales no informados', () => {
@@ -394,10 +500,25 @@ describe('MeetingApiAdapter.next() (F01 T01-4)', () => {
 });
 
 describe('normalizeMeetingError', () => {
-  it('reconoce SEGUIMIENTO_NO_DISPONIBLE en el Error re-lanzado por el ErrorInterceptor', () => {
+  it('reconoce los códigos de informes en el Error re-lanzado por el ErrorInterceptor', () => {
+    for (const code of [
+      'REPORTES_DUPLICADOS',
+      'INFORME_NO_ENCONTRADO',
+      'INFORME_NO_PRESENTADO',
+      'INFORME_YA_AGENDADO',
+      'ORDEN_DEL_DIA_VACIO',
+    ]) {
+      const err = normalizeMeetingError(new Error(`${code}: detalle`)) as MeetingApiError;
+      expect(err.code)
+        .withContext(code)
+        .toBe(code as MeetingApiError['code']);
+      expect(err.status).toBeNull();
+    }
+  });
+
+  it('SEGUIMIENTO_NO_DISPONIBLE ya no es un código conocido', () => {
     const err = normalizeMeetingError(new Error('SEGUIMIENTO_NO_DISPONIBLE')) as MeetingApiError;
-    expect(err.code).toBe('SEGUIMIENTO_NO_DISPONIBLE');
-    expect(err.status).toBeNull();
+    expect(err.code).toBe('DESCONOCIDO');
   });
 
   it('marca como DESCONOCIDO un Error sin código conocido', () => {
