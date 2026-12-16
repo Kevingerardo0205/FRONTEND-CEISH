@@ -60,6 +60,7 @@
 | `src/features/evaluations/routes.ts` (+ spec) | ruta `follow-up-reports` (D1); `providers` en `list` y en la nueva |
 | `src/features/evaluations/presentation/pages/evaluation-list/evaluation-list.page.ts` (+ spec nuevo) | enlace con contador (D2) |
 | piezas de §1 | importan de la ubicación compartida |
+| `src/features/route-roles.spec.ts` | inventario de rutas con `data.roles`: agrega `follow-up-reports` (EVALUADOR). Cambio hecho después del código (ver `tasks.md` §2, notas) |
 
 ## 4. Reutilización y equivalentes (Paso 0)
 
