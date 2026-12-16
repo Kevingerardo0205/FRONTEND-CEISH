@@ -20,9 +20,8 @@ import {
   PendingFollowUpReport,
   PendingProtocol,
   RevisionesResumen,
-  TipoHito,
-  TIPOS_HITO,
 } from '@domain/entities/meeting.entity';
+import { TipoHito, TIPOS_HITO } from '@domain/value-objects/tipo-hito.vo';
 import { safeHttpUrl } from '@infrastructure/mappers/contract-readers';
 
 type Raw = Record<string, unknown>;

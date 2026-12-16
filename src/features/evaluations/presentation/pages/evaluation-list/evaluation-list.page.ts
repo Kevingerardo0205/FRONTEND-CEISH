@@ -21,6 +21,9 @@ import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { GetMyAssignmentsUseCase } from '../../../application/get-my-assignments.use-case';
 import { LoadPendingPeerAssignmentsUseCase } from '../../../application/load-pending-peer-assignments.use-case';
 import { PeerAssignmentEntity } from '@domain/entities/peer-evaluation.entity';
+import { ActiveRoleFacade } from '@features/shell/application/active-role.facade';
+import { ObtenerAsignacionesInformeUseCase } from '../../../application/obtener-asignaciones-informe.use-case';
+import { contarPendientes } from '../../../domain/asignacion-informe.entity';
 
 @Component({
   selector: 'app-evaluation-list',
@@ -59,6 +62,15 @@ import { PeerAssignmentEntity } from '@domain/entities/peer-evaluation.entity';
             </div>
           </div>
         </div>
+        @if (esEvaluador()) {
+          <a
+            class="follow-up-link"
+            data-enlace="informes-seguimiento"
+            routerLink="/dashboard/evaluations/follow-up-reports">
+            <mat-icon>assignment</mat-icon>
+            {{ textoEnlaceInformes() }}
+          </a>
+        }
       </header>
 
       <main class="view-body">
@@ -263,6 +275,21 @@ import { PeerAssignmentEntity } from '@domain/entities/peer-evaluation.entity';
       font-size: 1rem;
       margin-top: 0.5rem;
       font-weight: 500;
+    }
+
+    .follow-up-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 1rem;
+      font-weight: 700;
+      color: var(--primary);
+      text-decoration: underline;
+      mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+      }
     }
 
     .dashboard-stats {
@@ -566,6 +593,8 @@ export class EvaluationListPage implements OnInit {
   private loadPendingPeersUC = inject(LoadPendingPeerAssignmentsUseCase);
   private snackBar = inject(MatSnackBar);
   private destroyRef = inject(DestroyRef);
+  private activeRoleFacade = inject(ActiveRoleFacade);
+  private obtenerAsignacionesInformeUC = inject(ObtenerAsignacionesInformeUseCase);
 
   items = signal<any[]>([]);
   peerRiskAssignments = signal<PeerAssignmentEntity[]>([]);
@@ -575,9 +604,29 @@ export class EvaluationListPage implements OnInit {
 
   urgentCount = computed(() => this.items().filter((i) => i.isUrgent).length);
 
+  // F12 D2: enlace a los informes de seguimiento con el número de revisiones por entregar.
+  readonly esEvaluador = computed(() => this.activeRoleFacade.activeRole() === 'EVALUADOR');
+  readonly informesPendientes = signal<number | null>(null);
+  readonly textoEnlaceInformes = computed(() => {
+    const n = this.informesPendientes();
+    if (n === null) return 'Informes de seguimiento';
+    return `Informes de seguimiento (${n} ${n === 1 ? 'pendiente' : 'pendientes'})`;
+  });
+
   ngOnInit() {
     this.loadData();
     this.loadPeerRiskData();
+    if (this.esEvaluador()) this.loadFollowUpCount();
+  }
+
+  loadFollowUpCount() {
+    this.obtenerAsignacionesInformeUC
+      .execute()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (filas) => this.informesPendientes.set(contarPendientes(filas)),
+        error: () => this.informesPendientes.set(null),
+      });
   }
 
   loadData() {

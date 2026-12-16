@@ -7,6 +7,8 @@ import { EvaluationListPage } from './presentation/pages/evaluation-list/evaluat
 import { EvaluationFormPage } from './presentation/pages/evaluation-form/evaluation-form.page';
 import { PeerRiskAssessmentPage } from './presentation/pages/peer-risk-assessment/peer-risk-assessment.page';
 import { EvaluationConsolidationPage } from './presentation/pages/evaluation-consolidation/evaluation-consolidation.page';
+import { FollowUpReportsPage } from './presentation/pages/follow-up-reports/follow-up-reports.page';
+import { REVISION_INFORME_PROVIDERS } from './revision-informe.providers';
 
 describe('EVALUATION_ROUTES (Routing Architecture)', () => {
   const rootChildren = EVALUATION_ROUTES[0]?.children || [];
@@ -55,6 +57,24 @@ describe('EVALUATION_ROUTES (Routing Architecture)', () => {
     expect(route).toBeDefined();
     expect(route?.component).toBe(EvaluationListPage);
     expect(route?.canActivate).toContain(AuthGuard);
+  });
+
+  it('list registra los providers de F12 para el enlace con contador (D2)', () => {
+    const route = rootChildren.find((r) => r.path === 'list');
+    expect(route?.providers).toBe(REVISION_INFORME_PROVIDERS);
+  });
+
+  it('follow-up-reports: AuthGuard como list y RoleGuard con el @Roles(EVALUADOR) del backend (F12 D1)', () => {
+    const route = rootChildren.find((r) => r.path === 'follow-up-reports');
+    expect(route).toBeDefined();
+    expect(route?.canActivate).toEqual([RoleGuard, AuthGuard]);
+    expect(route?.data?.['roles']).toEqual(['EVALUADOR']);
+    expect(route?.providers).toBe(REVISION_INFORME_PROVIDERS);
+  });
+
+  it('follow-up-reports carga perezosamente la bandeja de informes (F12)', async () => {
+    const page = await rootChildren.find((r) => r.path === 'follow-up-reports')?.loadComponent?.();
+    expect(page).toBe(FollowUpReportsPage);
   });
 
   it('should define route for peer evaluation form', () => {

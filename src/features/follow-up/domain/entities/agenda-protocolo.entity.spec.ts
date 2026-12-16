@@ -1,14 +1,7 @@
 import { esSubible, labelEstadoHito } from '../value-objects/estado-hito.vo';
-import { labelTipoHito } from '../value-objects/tipo-hito.vo';
 import { AgendaProtocolo, HitoSeguimiento, InformeHito } from './agenda-protocolo.entity';
 
-describe('TipoHito (labelTipoHito)', () => {
-  it('devuelve la etiqueta correcta para cada tipo', () => {
-    expect(labelTipoHito('INFORME_INICIO')).toBe('Informe de inicio');
-    expect(labelTipoHito('INFORME_AVANCE')).toBe('Informe de avance');
-    expect(labelTipoHito('INFORME_FINAL')).toBe('Informe final');
-  });
-});
+// Las pruebas de labelTipoHito están en src/domain/value-objects/tipo-hito.vo.spec.ts (F12 D3).
 
 describe('EstadoHito', () => {
   it('esSubible devuelve true solo para PENDIENTE y OBSERVADO', () => {

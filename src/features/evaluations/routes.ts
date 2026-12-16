@@ -6,6 +6,7 @@ import { EvaluationListPage } from './presentation/pages/evaluation-list/evaluat
 import { EvaluationFormPage } from './presentation/pages/evaluation-form/evaluation-form.page';
 import { PeerRiskAssessmentPage } from './presentation/pages/peer-risk-assessment/peer-risk-assessment.page';
 import { EvaluationConsolidationPage } from './presentation/pages/evaluation-consolidation/evaluation-consolidation.page';
+import { REVISION_INFORME_PROVIDERS } from './revision-informe.providers';
 
 export const EVALUATION_ROUTES: Routes = [
   {
@@ -50,6 +51,8 @@ export const EVALUATION_ROUTES: Routes = [
         path: 'list',
         component: EvaluationListPage,
         canActivate: [AuthGuard],
+        // F12 D2: el enlace «Informes de seguimiento (N pendientes)» usa el port de F12.
+        providers: REVISION_INFORME_PROVIDERS,
         data: {
           permissions: [
             'EVALUACION_VER_PROPIAS',
@@ -62,6 +65,18 @@ export const EVALUATION_ROUTES: Routes = [
           ],
           permissionStrategy: 'any',
         },
+      },
+      {
+        // F12 D1: mismo AuthGuard que `list` y RoleGuard con el @Roles('EVALUADOR') de
+        // my-follow-up-assignments, upload-url y submit del backend.
+        path: 'follow-up-reports',
+        loadComponent: () =>
+          import('./presentation/pages/follow-up-reports/follow-up-reports.page').then(
+            (m) => m.FollowUpReportsPage,
+          ),
+        canActivate: [RoleGuard, AuthGuard],
+        providers: REVISION_INFORME_PROVIDERS,
+        data: { roles: ['EVALUADOR'] },
       },
       {
         path: 'evaluate/:id',

@@ -111,9 +111,10 @@ describe('Route role codes (T13a)', () => {
     expect(actual).toEqual(expected);
   });
 
-  // T13a dejó las rutas de evaluación sin data.roles; F03 D1 (19/11/2026) restringe solo la
-  // asignación a PRESIDENTE, con RoleGuard. Las demás siguen sin data.roles.
-  it('en evaluación, solo la asignación declara data.roles: PRESIDENTE, con RoleGuard (F03 D1)', () => {
+  // T13a dejó las rutas de evaluación sin data.roles; F03 D1 (19/11/2026) restringe la
+  // asignación a PRESIDENTE y F12 D1 (16/12/2026) los informes de seguimiento a EVALUADOR, ambas
+  // con RoleGuard. Las demás siguen sin data.roles.
+  it('en evaluación, solo la asignación (PRESIDENTE, F03 D1) y follow-up-reports (EVALUADOR, F12 D1) declaran data.roles, con RoleGuard', () => {
     const withRoles = flatten(EVALUATION_ROUTES)
       .filter(({ route }) => roleList(route))
       .map(({ path, route }) => ({
@@ -123,7 +124,10 @@ describe('Route role codes (T13a)', () => {
       }));
 
     // `assignment/:protocolId` es ahora una redirección al formulario del espacio (EP2b).
-    expect(withRoles).toEqual([{ path: 'assignment', roles: ['PRESIDENTE'], guarded: true }]);
+    expect(withRoles).toEqual([
+      { path: 'assignment', roles: ['PRESIDENTE'], guarded: true },
+      { path: 'follow-up-reports', roles: ['EVALUADOR'], guarded: true },
+    ]);
   });
 
   it('protege con RoleGuard toda ruta que declara data.roles', () => {
