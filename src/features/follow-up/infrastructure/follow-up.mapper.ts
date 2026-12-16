@@ -1,6 +1,6 @@
 import { AgendaProtocolo, HitoSeguimiento, InformeHito } from '../domain/entities/agenda-protocolo.entity';
 import { CodigoPronunciamiento, EstadoHito } from '../domain/value-objects/estado-hito.vo';
-import { TipoHito } from '../domain/value-objects/tipo-hito.vo';
+import { TipoHito } from '@domain/value-objects/tipo-hito.vo';
 
 interface InformeHitoDto {
   id: string;

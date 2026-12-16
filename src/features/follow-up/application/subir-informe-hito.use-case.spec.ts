@@ -1,12 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { IAgendaFollowUpPort, SolicitudSubidaInforme } from '../domain/ports/IAgendaFollowUpPort';
-import {
-  SubirInformeHitoUseCase,
-  SubirInformeInput,
-  TAMANO_MAXIMO_INFORME_BYTES,
-  validarArchivoInforme,
-} from './subir-informe-hito.use-case';
+import { SubirInformeHitoUseCase, SubirInformeInput } from './subir-informe-hito.use-case';
 
 const solicitudFixture: SolicitudSubidaInforme = {
   uploadUrl: 'https://s3.example.com/presigned',
@@ -30,28 +25,7 @@ class MockPort extends IAgendaFollowUpPort {
   enviarInforme = jasmine.createSpy('enviarInforme').and.returnValue(of(undefined));
 }
 
-describe('validarArchivoInforme', () => {
-  it('devuelve null para un PDF válido dentro del límite', () => {
-    const pdf = makeFile('informe.pdf', 'application/pdf', 1024);
-    expect(validarArchivoInforme(pdf)).toBeNull();
-  });
-
-  it('devuelve error para un archivo no-PDF (tipo MIME)', () => {
-    const docx = makeFile('informe.docx', 'application/vnd.openxmlformats', 1024);
-    expect(validarArchivoInforme(docx)).toContain('Solo se aceptan archivos PDF');
-  });
-
-  it('acepta archivo con extensión .pdf aunque el tipo MIME sea vacío', () => {
-    const pdf = makeFile('informe.pdf', '', 1024);
-    expect(validarArchivoInforme(pdf)).toBeNull();
-  });
-
-  it('devuelve error cuando el archivo supera 10 MB', () => {
-    const grande = makeFile('grande.pdf', 'application/pdf', TAMANO_MAXIMO_INFORME_BYTES + 1);
-    const error = validarArchivoInforme(grande);
-    expect(error).toContain('10 MB');
-  });
-});
+// Las pruebas de validarArchivoInforme están en src/shared/utils/archivo-informe.util.spec.ts (F12 D3).
 
 describe('SubirInformeHitoUseCase', () => {
   let useCase: SubirInformeHitoUseCase;

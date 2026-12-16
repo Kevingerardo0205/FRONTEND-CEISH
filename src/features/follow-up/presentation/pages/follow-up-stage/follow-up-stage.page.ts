@@ -25,7 +25,7 @@ import {
 
 import { AgendaProtocolo, HitoSeguimiento } from '../../../domain/entities/agenda-protocolo.entity';
 import { esSubible, labelEstadoHito } from '../../../domain/value-objects/estado-hito.vo';
-import { labelTipoHito } from '../../../domain/value-objects/tipo-hito.vo';
+import { labelTipoHito } from '@domain/value-objects/tipo-hito.vo';
 import { ObtenerAgendaUseCase } from '../../../application/obtener-agenda.use-case';
 import { SubirInformeHitoUseCase } from '../../../application/subir-informe-hito.use-case';
 

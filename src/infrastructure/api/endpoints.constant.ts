@@ -45,6 +45,12 @@ export const ENDPOINTS = {
     DASHBOARD: '/evaluations/evaluators/dashboard',
     UPLOAD: '/evaluations/upload',
     MY_ASSIGNMENTS: '/evaluations/my-assignments',
+    // TSK-016-SG08c/SG08d (F12): informes de seguimiento asignados al evaluador (Anexo 19).
+    FOLLOW_UP_ASSIGNMENTS: {
+      MY: '/evaluations/my-follow-up-assignments',
+      UPLOAD_URL: (id: number) => `/evaluations/follow-up-assignments/${id}/upload-url`,
+      SUBMIT: (id: number) => `/evaluations/follow-up-assignments/${id}/submit`,
+    },
     SUBMIT: '/evaluations/submit',
     PROFILES: '/evaluations/profiles',
     PROFILE_BY_ID: (id: number) => `/evaluations/profiles/${id}`,

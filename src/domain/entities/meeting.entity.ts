@@ -2,6 +2,7 @@
  * Entidades del contrato estable `/api/evaluations/meetings`.
  * Los campos replican 1:1 el contrato del backend (camelCase, fechas ISO 8601).
  */
+import { TipoHito, labelTipoHito } from '../value-objects/tipo-hito.vo';
 
 export type MeetingSessionType = 'ORDINARIA' | 'EXTRAORDINARIA';
 
@@ -77,27 +78,9 @@ export interface RevisionesResumen {
   };
 }
 
-/**
- * Tipo de hito de un informe de seguimiento. Duplica `TipoHito` de `features/follow-up` porque
- * `src/domain/` no importa de una feature (deuda en specs/F04-convocatoria-y-sesion/tasks.md §3).
- */
-export type TipoHito = 'INFORME_INICIO' | 'INFORME_AVANCE' | 'INFORME_FINAL';
-
-export const TIPOS_HITO: readonly TipoHito[] = [
-  'INFORME_INICIO',
-  'INFORME_AVANCE',
-  'INFORME_FINAL',
-];
-
 /** Etiqueta de un informe: «Informe de avance n.º 2» (F04 spec-ui D4). */
 export function labelInformeSeguimiento(tipoHito: TipoHito, numeroSecuencia: number): string {
-  const tipo =
-    tipoHito === 'INFORME_INICIO'
-      ? 'Informe de inicio'
-      : tipoHito === 'INFORME_AVANCE'
-        ? 'Informe de avance'
-        : 'Informe final';
-  return `${tipo} n.º ${numeroSecuencia}`;
+  return `${labelTipoHito(tipoHito)} n.º ${numeroSecuencia}`;
 }
 
 /** Tipo de punto del orden del día. `null` en convocatorias anteriores a SG08b. */

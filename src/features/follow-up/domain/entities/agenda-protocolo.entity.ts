@@ -1,4 +1,4 @@
-import { TipoHito } from '../value-objects/tipo-hito.vo';
+import { TipoHito } from '@domain/value-objects/tipo-hito.vo';
 import { CodigoPronunciamiento, EstadoHito } from '../value-objects/estado-hito.vo';
 
 export interface InformeHito {
