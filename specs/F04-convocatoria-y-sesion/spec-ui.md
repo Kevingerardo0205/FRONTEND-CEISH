@@ -1,7 +1,12 @@
 # F04 · Convocatoria y sesión — spec-ui
 
-**Versión:** 0.1 · **Fecha:** 15/12/2026 · **Rama:** `feat/F04-convocatoria-informes`
+**Versión:** 0.2 · **Fecha:** 16/12/2026 · **Rama:** `feat/F04b-contadores-informes`
 **Historial:**
+- 0.2 (16/12/2026, F04-T02 «F04b») contadores de informes y resumen de revisiones (TSK-016-SG08e
+  del backend, spec-003 v1.7.39, decisiones 63 y 64). Decisiones de la usuaria del 16/12/2026 sobre
+  el Paso 0 de F04b (D8–D11): columna «Expedientes» con dos cifras, `informesCount` ausente → 0,
+  columna «Revisiones» en la Sección III solo si algún informe trae resumen, y las capturas de
+  `meeting-transport-envelope.spec.ts` reemplazadas por payloads anonimizados.
 - 0.1 (15/12/2026) primer borrador. Documenta el estado actual (creación de la convocatoria con
   protocolos, §4) y el nuevo (informes de seguimiento en la creación y Secciones II y III del
   detalle, §5). Decisiones de la usuaria del 15/12/2026 sobre el Paso 0 (D1–D7).
@@ -9,7 +14,8 @@
   `null` (respuestas anteriores a SG08b); `itemTipo` `null` va a la Sección II.
 
 **Cubre:** spec-003 v1.5.x (convocatorias, orden del día) y spec-003 RF-15.2 (informes de
-seguimiento en la convocatoria, TSK-016-SG08b/SG08c del backend).
+seguimiento en la convocatoria, TSK-016-SG08b/SG08c del backend); desde 0.2, spec-003 v1.7.39
+RF-09.2 y RF-ALR.f.7 (conteos y `revisionesResumen`, TSK-016-SG08e).
 **Depende de:** F00 (tokens, AppShell), F03 (asignación), F06 (los informes los sube el investigador).
 
 ---
@@ -39,6 +45,10 @@ decisión, retiro de piezas viejas.
 | D5 | El detalle se separa en Sección II (protocolos) y Sección III (informes de seguimiento). La Sección III solo se muestra si hay informes. |
 | D6 | `TipoHito` se redefine en `src/domain/entities/meeting.entity.ts` porque `src/domain/` no puede importar de una feature (regla de capas). Es deuda: ver `tasks.md` §3. |
 | D7 | Tras crear la convocatoria con éxito se recargan la lista de convocatorias, los protocolos pendientes **y** los informes pendientes. |
+| D8 | (0.2) Columna «Expedientes» de la lista: dos cifras separadas, como dos `count-pill`: «3 protocolos» y «2 informes» (singular con 1: «1 protocolo», «1 informe»). Nunca se suman en una sola cifra. |
+| D9 | (0.2) `informesCount` ausente en la respuesta (backend anterior a SG08e) → `0`. Si viene, se valida como número. `protocolCount` cuenta solo `PROTOCOLO` desde SG08e. |
+| D10 | (0.2) Columna «Revisiones» en la Sección III: aparece solo si al menos un informe trae `revisionesResumen` distinto de `null`; si todos son `null` (usuario sin `EVALUACION_INFORMES`), la columna no se muestra. Texto: «2 revisores · 1 entregó · 1 Observado»; solo las recomendaciones con valor mayor que 0. Una fila con `null` en una tabla con la columna visible muestra «—». `revisionesResumen` ausente → `null`. |
+| D11 | (0.2) `meeting-transport-envelope.spec.ts`: las capturas de Postman se reemplazan por payloads con la forma del backend tras SG08e (`informesCount`, `revisionesResumen`, `informesATratar`), anonimizados: sin nombres, cédulas ni correos de personas reales. |
 
 ---
 
@@ -46,8 +56,9 @@ decisión, retiro de piezas viejas.
 
 | Método y ruta | Uso | Estado |
 |---|---|---|
-| `GET /api/evaluations/meetings` | lista paginada | existe |
-| `GET /api/evaluations/meetings/:id` | detalle; cada ítem trae `itemTipo`, `informeEntregadoId`, `tipoHito`, `numeroSecuencia`, `tipoPuntoAgenda` (en los protocolos vienen en `null`) | existe |
+| `GET /api/evaluations/meetings` | lista paginada; cada convocatoria trae `protocolCount` (solo `PROTOCOLO`) e `informesCount` (SG08e) | existe |
+| `GET /api/evaluations/meetings/:id` | detalle; cada ítem trae `itemTipo`, `informeEntregadoId`, `tipoHito`, `numeroSecuencia`, `tipoPuntoAgenda` (en los protocolos vienen en `null`); desde SG08e, `informesCount` y, por ítem, `revisionesResumen` `{ total, entregadas, recomendaciones: { APROBADO, OBSERVADO, CIERRE_DEFINITIVO } }` en los `INFORME_SEGUIMIENTO` solo para quien tiene `EVALUACION_INFORMES` (si no, `null`) | existe |
+| `GET /api/evaluations/meetings/next` | tarjeta de próxima reunión (F01): `protocolosATratar` (solo `PROTOCOLO`) e `informesATratar` (número desde SG08e) | existe |
 | `GET /api/evaluations/meetings/pending-protocols` | protocolos validados sin agendar | existe |
 | `GET /api/evaluations/meetings/pending-follow-up-reports` | informes presentados sin agendar: `{ informeEntregadoId, ceishCode, title, tipoHito, numeroSecuencia, fechaEntrega, investigatorName }` | existe (SG08b) |
 | `POST /api/evaluations/meetings` | crear; acepta `protocolVersionIds` y `followUpReportIds` | existe (SG08b/SG08c) |
@@ -86,7 +97,12 @@ decisión, retiro de piezas viejas.
 - Sección II · Protocolos de investigación: ítems con `itemTipo` distinto de
   `INFORME_SEGUIMIENTO` (igual que hoy).
 - Sección III · Informes de seguimiento: #, Código, Título, Informe («Informe de avance n.º 2»),
-  Investigador.
+  Investigador y, desde 0.2, Revisiones (solo con algún resumen, D10).
+
+### 5.4 Lista de convocatorias (0.2)
+
+- Columna «Expedientes»: «{protocolCount} protocolos» y «{informesCount} informes» en dos
+  `count-pill` (D8).
 
 ## 6. Errores y avisos
 

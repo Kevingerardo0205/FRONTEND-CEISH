@@ -19,6 +19,7 @@ const MEETING = {
   place: null,
   agendaPdfUrl: '/api/evaluations/meetings/6f1c2a10-1b2c-4d3e-8f90-0a1b2c3d4e5f/pdf',
   protocolCount: 1,
+  informesCount: 0,
 };
 
 describe('MeetingApiAdapter', () => {
@@ -408,7 +409,7 @@ const NEXT = {
     enlaceReunion: 'https://meet.example.test/ceish',
   },
   protocolosATratar: 2,
-  informesATratar: null,
+  informesATratar: 1,
 };
 
 describe('MeetingApiAdapter.next() (F01 T01-4)', () => {
@@ -445,6 +446,7 @@ describe('MeetingApiAdapter.next() (F01 T01-4)', () => {
         enlaceReunion: 'https://meet.example.test/ceish',
       },
       protocolosATratar: 2,
+      informesATratar: 1,
     });
   });
 

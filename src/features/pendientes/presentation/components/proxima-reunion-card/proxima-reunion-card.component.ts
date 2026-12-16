@@ -15,8 +15,8 @@ const TIPO_SESION: Record<NextMeeting['tipoSesion'], string> = {
 };
 
 /**
- * Tarjeta "Próxima reunión" (spec-ui §3.1 zona 3, C1; §5.5). Sin línea de informes:
- * `informesATratar` es siempre null (RF-ALR.f.7). El enlace de la reunión ya viene validado
+ * Tarjeta "Próxima reunión" (spec-ui §3.1 zona 3, C1; §5.5). Desde F01 spec-ui v0.6 muestra los
+ * informes de seguimiento si `informesATratar` > 0 (TSK-016-SG08e). El enlace ya viene validado
  * (`safeHttpUrl` en el mapper, solo http/https) y se abre en otra pestaña con `noopener`.
  */
 @Component({
@@ -39,8 +39,13 @@ export class ProximaReunionCardComponent {
   readonly fecha = computed(
     () => fechaHoraEcuador(this.reunion()?.fechaReunion) ?? 'Fecha no disponible',
   );
+  /** «N protocolos · M informes de seguimiento»; con M = 0, solo los protocolos como antes. */
   readonly protocolos = computed(() => {
     const n = this.reunion()?.protocolosATratar ?? 0;
-    return n === 1 ? '1 protocolo a tratar' : `${n} protocolos a tratar`;
+    const m = this.reunion()?.informesATratar ?? 0;
+    if (m === 0) return n === 1 ? '1 protocolo a tratar' : `${n} protocolos a tratar`;
+    const prot = n === 1 ? '1 protocolo' : `${n} protocolos`;
+    const inf = m === 1 ? '1 informe de seguimiento' : `${m} informes de seguimiento`;
+    return `${prot} · ${inf}`;
   });
 }

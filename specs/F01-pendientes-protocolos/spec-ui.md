@@ -1,7 +1,7 @@
 # F01 · Mis pendientes y Protocolos — spec-ui
 
-**Versión:** 0.5 · **Fecha:** 06/11/2026 · **Rama:** `docs/f01-pendientes-protocolos`
-**Historial:** 0.1 (05/11/2026) primer borrador · 0.2 (05/11/2026) dudas D1–D9 decididas; cotejo con el canvas: "Ver convocatoria" lleva a `/convocatorias`, ASIGNAR abre el espacio del protocolo, `/protocolos` pide `PROTOCOLOS_LISTAR`, columnas y destinos por etapa anotados como pendientes, diferencias con el canvas (§9.2) · 0.3 (05/11/2026, T01-3) criterio 17: con `totales.todos = 0` el contador no se muestra · 0.4 (05/11/2026, T01-6) D10: `year` de la URL se valida de 2000 al año en curso (antes 2000–2100); `search` de más de 100 caracteres se descarta · 0.5 (06/11/2026, T01-5) nota de §9: tres decisiones implementadas y por validar con la Secretaría en la reunión del 06/11/2026, y tres precisiones de la implementación
+**Versión:** 0.6 · **Fecha:** 16/12/2026 · **Rama:** `feat/F04b-contadores-informes`
+**Historial:** 0.1 (05/11/2026) primer borrador · 0.2 (05/11/2026) dudas D1–D9 decididas; cotejo con el canvas: "Ver convocatoria" lleva a `/convocatorias`, ASIGNAR abre el espacio del protocolo, `/protocolos` pide `PROTOCOLOS_LISTAR`, columnas y destinos por etapa anotados como pendientes, diferencias con el canvas (§9.2) · 0.3 (05/11/2026, T01-3) criterio 17: con `totales.todos = 0` el contador no se muestra · 0.4 (05/11/2026, T01-6) D10: `year` de la URL se valida de 2000 al año en curso (antes 2000–2100); `search` de más de 100 caracteres se descarta · 0.5 (06/11/2026, T01-5) nota de §9: tres decisiones implementadas y por validar con la Secretaría en la reunión del 06/11/2026, y tres precisiones de la implementación · 0.6 (16/12/2026, F04-T02 «F04b», decisión de la usuaria) se quita la prohibición de la línea de informes en la tarjeta "Próxima reunión": el backend envía `informesATratar` como número desde TSK-016-SG08e (spec-003 v1.7.39, decisión 64; antes era siempre null) y `protocolosATratar` cuenta solo protocolos; la tarjeta muestra `N protocolos · M informes de seguimiento` (§3.1 zona 3, §4 B, criterio 10, §9)
 **Cubre:** spec-003 v1.5.3 RF-ALR.f (RF-ALR.f.1 a f.7) · spec-001 v3.5.6 RF-EST.1, RF-EST.2 (parcial) y RF-EST.3 (contrato de `GET /protocols`, TSK-001.4)
 **Depende de:** F00 (tokens, AppShell, `shared/ui`, `Stage`, rutas por rol activo)
 **Canvas:** `canvas/01-mis-pendientes.png` y `canvas/02-protocolos.png` (tablero "Pantallas Secretaría — CEISH-ESPOCH", 28/10/2026), con las decisiones C1–C7 del 05/11/2026.
@@ -53,8 +53,8 @@ Zonas, de arriba abajo, con C1–C7 aplicadas:
    - Línea 1: `Convocatoria N.º {numeroConvocatoria} · {Ordinaria|Extraordinaria}`.
    - Línea 2: `{fechaReunion en dd/MM/yyyy, HH:mm}`.
    - Línea 3, solo si `lugar` no es null: `{lugar.nombre}`; si `lugar.esVirtual` y `enlaceReunion` es válido, un enlace `Unirse a la reunión` (§7).
-   - Línea 4: `{protocolosATratar} protocolos a tratar` (con 1: `1 protocolo a tratar`).
-   - **Sin línea de informes**: `informesATratar` es siempre null y null significa "no disponible", no "cero" (RF-ALR.f.7).
+   - Línea 4 (v0.6): con `informesATratar` > 0, `{protocolosATratar} protocolos · {informesATratar} informes de seguimiento` (singular con 1: `1 protocolo`, `1 informe de seguimiento`); con `informesATratar` = 0, solo los protocolos como antes: `{protocolosATratar} protocolos a tratar` (con 1: `1 protocolo a tratar`), también si los dos son 0.
+   - `informesATratar` es número desde TSK-016-SG08e (spec-003 v1.7.39, decisión 64). Un backend anterior lo enviaba siempre null; el mapper lee null o ausente como 0, que da la misma tarjeta de antes (sin informes). Hasta v0.5 la tarjeta no tenía línea de informes.
    - Enlace `Ver convocatoria` (`routerLink="/convocatorias"`), a la pantalla de Convocatorias que ya existe: `app.routes.ts:36-44` (`CallsManagementPage`, `RoleGuard` + `AuthGuard`, `data: { roles: ['SECRETARIA'], permissions: ['RESOLUCION_CONVOCATORIAS'] }`; el mismo permiso que pide `GET /meetings/next`). Abre la lista de convocatorias, no esa convocatoria: `CallsManagementPage` no lee parámetros de ruta ni de URL (decisión D3). Solo se muestra cuando hay reunión (no en vacío ni en error).
 4. **Filtros** (`ButtonGroup`, `aria-pressed`): `Todos · {todos}`, `Vencidos · {vencidos}`, `Hoy · {hoy}`, `Esta semana · {semana}`. Los conteos salen de `totales` y no dependen del filtro (RF-ALR.f.3). Hoy y Esta semana se muestran con su conteo real (hoy siempre 0, ver §9). El grupo de conteos vive en una región `aria-live="polite"`.
 5. **Tabla de pendientes** (contrato A), columnas:
@@ -128,7 +128,7 @@ Todos responden con el envoltorio `{ statusCode, message, data }`. Los adapters 
 ### B) `GET /api/evaluations/meetings/next` — RF-ALR.f.7
 
 - Acceso: `SECRETARIA` y `PRESIDENTE` con `RESOLUCION_CONVOCATORIAS`.
-- `data`: `null` (no hay reunión) o `{ id, numeroConvocatoria, tipoSesion: ORDINARIA|EXTRAORDINARIA, fechaReunion: ISO, lugar: { nombre, esVirtual, enlaceReunion } | null, protocolosATratar, informesATratar: null }`.
+- `data`: `null` (no hay reunión) o `{ id, numeroConvocatoria, tipoSesion: ORDINARIA|EXTRAORDINARIA, fechaReunion: ISO, lugar: { nombre, esVirtual, enlaceReunion } | null, protocolosATratar, informesATratar }`. Desde TSK-016-SG08e `protocolosATratar` cuenta solo los ítems `PROTOCOLO` e `informesATratar` es un número (antes, siempre null).
 
 ### C) `GET /api/protocols?search&year&etapa&page&limit` — RF-EST.3 (TSK-001.4)
 
@@ -226,7 +226,7 @@ Los errores nunca se muestran como "sin resultados".
 7. Cada `estadoPlazo` muestra el tono y el texto de §5.2; `fechaPlazo` `2026-10-21T04:59:59.999Z` se muestra `20/10/2026`.
 8. Cada fila muestra el botón de su `accion` con `aria-label="{accionTexto} {ceishCode}"` y navega al destino de §3.1.1. Una `accion` desconocida no muestra botón.
 9. Una etapa desconocida muestra `Etapa no reconocida` y el resto de la fila se ve completo.
-10. Tarjeta: con datos muestra convocatoria, tipo, `dd/MM/yyyy, HH:mm`, lugar, protocolos a tratar y el enlace `Ver convocatoria` a `/convocatorias`, **sin** línea de informes; con `data = null` muestra `No hay una reunión programada.` (sin enlace); con error muestra `ErrorState` con Reintentar (sin enlace) y la tabla de pendientes se ve igual.
+10. Tarjeta: con datos muestra convocatoria, tipo, `dd/MM/yyyy, HH:mm`, lugar, protocolos a tratar (y, desde v0.6, los informes de seguimiento si `informesATratar` > 0) y el enlace `Ver convocatoria` a `/convocatorias`; con `data = null` muestra `No hay una reunión programada.` (sin enlace); con error muestra `ErrorState` con Reintentar (sin enlace) y la tabla de pendientes se ve igual.
 11. `enlaceReunion` `https://…` se muestra con `target="_blank"` y `rel="noopener noreferrer"`; `javascript:…` o un texto no URL queda `null` y se muestra `Enlace no disponible`.
 12. Protocolos: `?etapa=EVALUACION` marca el botón Evaluación y pide `etapa=EVALUACION&page=1&limit=20`; `?etapa=XYZ` se trata como Todos.
 13. La búsqueda espera 300 ms sin teclear antes de pedir; cambiar búsqueda, año o etapa vuelve a `page=1`.
@@ -251,7 +251,7 @@ Los errores nunca se muestran como "sin resultados".
   - Mientras cargan los totales, o si fallan, los filtros van sin conteo pero **no se deshabilitan**: `ButtonGroup` de `shared/ui` no admite `disabled` y F01 no lo modifica (manda el repo).
   - `Enlace no disponible` solo aparece si el lugar es virtual y el enlace no es válido; en un lugar presencial no se muestra ni el enlace ni ese texto.
   - Con `fechaPlazo` null y un `estadoPlazo` distinto de `SIN_PLAZO`, el chip es `Sin plazo` con tono `gris` (el mismo de `SIN_PLAZO`).
-- **Informes en la tarjeta:** `informesATratar` es null hasta RF-15 (spec-003 RF-ALR.f.7). No hay línea de informes.
+- **Informes en la tarjeta:** resuelto en v0.6 (16/12/2026, F04-T02): el backend envía `informesATratar` desde TSK-016-SG08e y la tarjeta lo muestra (§3.1 zona 3). Hasta v0.5 era null y no había línea de informes.
 - **Columna Estado en Protocolos:** no se muestra en F01. El contrato C trae `receptionStatus` (código de recepción) y `statusId` (estado del protocolo, null en Recepción y Asignación). El código tiene etiquetas por código (`protocol-ui.util.ts:11-24`, `ProtocolUI.label`), pero:
   - `receptionStatus` puede traer `PENDIENTE_SUBSANACION`, `EVALUACION_SUBSANACIONES` o `ARCHIVADO`, que no están en `EstadoCatalog` (`estado.catalog.ts:7-24`); `ProtocolUI.label` devolvería el código crudo (`protocol-ui.util.ts:28-30`);
   - mostrar una sola etiqueta exige elegir entre `statusId` y `receptionStatus`, que es una regla de negocio que no está en el backend.

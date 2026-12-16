@@ -33,8 +33,8 @@ export interface NextMeetingPlace {
 }
 
 /**
- * `data` de GET /meetings/next cuando hay reunión. `informesATratar` (siempre null) no forma
- * parte del modelo: no se muestra (spec-ui §4 B).
+ * `data` de GET /meetings/next cuando hay reunión. `protocolosATratar` cuenta solo protocolos e
+ * `informesATratar` los informes de seguimiento (TSK-016-SG08e; F01 spec-ui v0.6 §4 B).
  */
 export interface NextMeeting {
   id: string;
@@ -43,6 +43,7 @@ export interface NextMeeting {
   fechaReunion: string;
   lugar: NextMeetingPlace | null;
   protocolosATratar: number;
+  informesATratar: number;
 }
 
 /** Elemento de GET /meetings. */
@@ -56,7 +57,24 @@ export interface Meeting {
   status: string;
   place: MeetingPlace | null;
   agendaPdfUrl: string;
+  /** Solo ítems PROTOCOLO (TSK-016-SG08e). */
   protocolCount: number;
+  /** Ítems INFORME_SEGUIMIENTO; 0 si el backend no lo envía (F04 spec-ui D9). */
+  informesCount: number;
+}
+
+/**
+ * Resumen de las revisiones de un informe de seguimiento en el detalle (TSK-016-SG08e,
+ * decisión 63). Solo llega a quien tiene EVALUACION_INFORMES; si no, `null` (F04 spec-ui D10).
+ */
+export interface RevisionesResumen {
+  total: number;
+  entregadas: number;
+  recomendaciones: {
+    APROBADO: number;
+    OBSERVADO: number;
+    CIERRE_DEFINITIVO: number;
+  };
 }
 
 /**
@@ -106,6 +124,8 @@ export interface MeetingProtocol {
   informeEntregadoId: number | null;
   tipoHito: TipoHito | null;
   numeroSecuencia: number | null;
+  /** `null` en PROTOCOLO, sin permiso o en respuestas anteriores a SG08e. */
+  revisionesResumen: RevisionesResumen | null;
 }
 
 /** GET /meetings/:id */

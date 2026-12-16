@@ -31,6 +31,7 @@ const REUNION: NextMeeting = {
   fechaReunion: '2026-11-10T14:00:00.000Z',
   lugar: null,
   protocolosATratar: 3,
+  informesATratar: 0,
 };
 
 describe('MisPendientesFacade (F01 T01-5)', () => {
