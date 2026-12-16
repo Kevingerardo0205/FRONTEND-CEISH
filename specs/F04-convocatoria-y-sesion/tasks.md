@@ -151,4 +151,4 @@ del adaptador durante M6).
 
 | Deuda | Acción |
 |---|---|
-| `TipoHito` duplicado: `src/domain/entities/meeting.entity.ts` y `src/features/follow-up/domain/value-objects/tipo-hito.vo.ts` (también la etiqueta: `labelTipoHito`). | Mover `TipoHito` y `labelTipoHito` a `src/domain/` y que F06 los reutilice, en una tarea aparte. |
+| ~~`TipoHito` duplicado: `src/domain/entities/meeting.entity.ts` y `src/features/follow-up/domain/value-objects/tipo-hito.vo.ts` (también la etiqueta: `labelTipoHito`).~~ | **Cerrada por F12-T01** (16/12/2026): `TipoHito`, `TIPOS_HITO` y `labelTipoHito` viven en `src/domain/value-objects/tipo-hito.vo.ts`; `meeting.entity.ts` y F06 los importan de allí (`specs/F12-seguimiento-evaluador/plan.md` §1). |
