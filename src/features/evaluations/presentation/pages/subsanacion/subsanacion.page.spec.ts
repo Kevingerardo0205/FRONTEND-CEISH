@@ -11,6 +11,8 @@ import { IProtocolRepositoryPort } from '@domain/ports/IProtocolRepositoryPort';
 import { IDocumentRepositoryPort } from '@domain/ports/IDocumentRepositoryPort';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import { IResolutionRepositoryPort } from '@domain/ports/IResolutionRepositoryPort';
+import { ApiClientService } from '@infrastructure/api/api-client.service';
+import { ProtocolApiAdapter } from '@infrastructure/adapters/protocol-api.adapter';
 import {
   RequirementStatus,
   ChecklistRequirement,
@@ -31,8 +33,10 @@ describe('SubsanacionPage', () => {
   let mockContextoPort: jasmine.SpyObj<IResolucionContextoPort>;
   let mockProtocoloService: jasmine.SpyObj<ProtocoloService>;
   let mockS3StorageService: jasmine.SpyObj<S3StorageService>;
+  let mockApiClient: jasmine.SpyObj<ApiClientService>;
 
   beforeEach(async () => {
+    mockApiClient = jasmine.createSpyObj('ApiClientService', ['get']);
     mockRoute = {
       queryParams: of({ protocolId: '123' }),
     };
@@ -99,6 +103,7 @@ describe('SubsanacionPage', () => {
         { provide: IResolucionContextoPort, useValue: mockContextoPort },
         { provide: ProtocoloService, useValue: mockProtocoloService },
         { provide: S3StorageService, useValue: mockS3StorageService },
+        { provide: ApiClientService, useValue: mockApiClient },
       ],
     }).compileComponents();
 
@@ -583,6 +588,169 @@ describe('SubsanacionPage', () => {
         'Cerrar',
         jasmine.any(Object),
       );
+    });
+  });
+
+  /**
+   * F09 D31 (T09-9): los documentos pasan por el adaptador real con la forma de
+   * `GET /documents/protocol/:id` (entidad `DocumentOrmEntity`); `type` lleva el nombre del
+   * requisito y `path` la clave `/requirements/<id>/`. Ids y nombres de archivo ficticios.
+   */
+  describe('T09-9 (D31): documento y requisito por requirementId', () => {
+    const ANEXO_1 = {
+      id: 41,
+      requirementCode: 'ANEXO_1',
+      requirementName: 'Anexo 1: Solicitud de evaluación',
+      status: 'APROBADO',
+    };
+    const ANEXO_2 = {
+      id: 42,
+      requirementCode: 'ANEXO_2',
+      requirementName: 'Anexo 2: Formulario de Protocolo',
+      status: 'PRESENTADO',
+    };
+    const CONSENTIMIENTO = {
+      id: 43,
+      requirementCode: 'CONSENTIMIENTO',
+      requirementName: 'Formulario de Consentimiento Informado',
+      status: 'PRESENTADO',
+    };
+    const ASENTIMIENTO = {
+      id: 44,
+      requirementCode: 'ASENTIMIENTO',
+      requirementName: 'Asentimiento y consentimiento de menores',
+      status: 'PRESENTADO',
+    };
+    const NO_APLICA = {
+      id: 45,
+      requirementCode: 'POLIZA_GEN',
+      requirementName: 'Póliza de seguro',
+      status: 'NO_APLICA',
+    };
+
+    /** Documento como lo devuelve el backend, para el requisito dado. */
+    const docDelBackend = (id: number, req: { id: number; requirementName: string }) => ({
+      id,
+      protocolId: 123,
+      versionId: 7,
+      requirementId: req.id,
+      fileName: `zz-test-${id}.pdf`,
+      path: `protocols/123/v2/requirements/${req.id}/zz-test-${id}.pdf`,
+      sizeBytes: '1024',
+      isValidatedBySecretary: false,
+      requirement: { requirementName: req.requirementName },
+      tipoDocumento: null,
+    });
+
+    let docsDelBackend: object[];
+
+    function cargar(checklist: object[], docs: object[]): void {
+      docsDelBackend = docs;
+      mockProtocoloService.obtenerProtocolo.and.returnValue(
+        of({
+          id: 123,
+          codigoCeish: 'CEISH-123',
+          titulo: 'Estudio de prueba del investigador',
+          estado: 'EVALUACION_SUBSANACIONES',
+          statusId: 19,
+          receptionStatus: 'EVALUACION_SUBSANACIONES',
+          version: '2.0',
+        } as any),
+      );
+      mockProtocoloService.getChecklist.and.returnValue(of(checklist as any));
+      component.loadProtocolDetail();
+      fixture.detectChanges();
+    }
+
+    const el = () => fixture.nativeElement as HTMLElement;
+    const fila = (nombre: string) =>
+      Array.from(el().querySelectorAll('.checklist-table tbody tr')).find((tr) =>
+        tr.textContent?.includes(nombre),
+      ) as HTMLElement;
+    const conCheck = (nombre: string) =>
+      Array.from(fila(nombre).querySelectorAll('mat-icon.text-success')).some(
+        (i) => i.textContent?.trim() === 'check_circle',
+      );
+    const conSubir = (nombre: string) => fila(nombre).querySelector('.btn-upload') !== null;
+    const progreso = () => {
+      const texto = el().querySelector('.progress-section')?.textContent ?? '';
+      const m = texto.match(/(\d+)\s*\/\s*(\d+)/);
+      return m ? `${m[1]} / ${m[2]}` : texto;
+    };
+
+    beforeEach(() => {
+      docsDelBackend = [];
+      mockApiClient.get.and.callFake(((url: string) =>
+        of(
+          url === '/documents/protocol/123'
+            ? { statusCode: 200, message: 'Success', data: docsDelBackend }
+            : { statusCode: 200, message: 'Success', data: [] },
+        )) as any);
+      const adapter = TestBed.inject(ProtocolApiAdapter);
+      mockProtocolRepo.getDocumentHistory.and.callFake((id: string) =>
+        adapter.getDocumentHistory(id),
+      );
+    });
+
+    it('datos reales: el documento con el requirementId de ANEXO_2 marca su fila con ✓, sin Subir, y el contador sube', () => {
+      cargar(
+        [ANEXO_1, ANEXO_2, { ...CONSENTIMIENTO, status: 'NO_PRESENTADO' }],
+        [docDelBackend(630, ANEXO_2)],
+      );
+
+      expect(conCheck('Anexo 2: Formulario de Protocolo')).toBeTrue();
+      expect(conSubir('Anexo 2: Formulario de Protocolo')).toBeFalse();
+      expect(progreso()).toBe('2 / 3');
+    });
+
+    it('un documento de otro requisito cuyo nombre contiene la palabra no marca ese requisito', () => {
+      cargar([CONSENTIMIENTO, ASENTIMIENTO], [docDelBackend(631, ASENTIMIENTO)]);
+
+      expect(conCheck('Asentimiento y consentimiento de menores')).toBeTrue();
+      expect(conCheck('Formulario de Consentimiento Informado')).toBeFalse();
+      expect(conSubir('Formulario de Consentimiento Informado')).toBeTrue();
+      expect(progreso()).toBe('1 / 2');
+    });
+
+    it('con todos los requisitos cargados aparece «Enviar Subsanación»', () => {
+      cargar(
+        [ANEXO_1, ANEXO_2, CONSENTIMIENTO, NO_APLICA],
+        [docDelBackend(630, ANEXO_2), docDelBackend(632, CONSENTIMIENTO)],
+      );
+
+      const boton = el().querySelector('.emit-btn') as HTMLButtonElement | null;
+      expect(progreso()).toBe('4 / 4');
+      expect(boton).not.toBeNull();
+      expect(boton!.textContent).toContain('Enviar Subsanación');
+      expect(boton!.disabled).toBeFalse();
+    });
+
+    it('después de subir, la fila queda con ✓ sin recargar la página', () => {
+      cargar([ANEXO_1, { ...ANEXO_2, status: 'NO_PRESENTADO' }], []);
+      expect(conSubir('Anexo 2: Formulario de Protocolo')).toBeTrue();
+      const checklistAntes = mockProtocoloService.getChecklist.calls.count();
+      const protocoloAntes = mockProtocoloService.obtenerProtocolo.calls.count();
+      mockProtocoloService.subirDocumento.and.callFake(() => {
+        docsDelBackend = [docDelBackend(630, ANEXO_2)];
+        return of({ id: 630 } as any);
+      });
+
+      component.onUploadFile(
+        {
+          target: {
+            files: [new File(['%PDF-1.4'], 'zz-test.pdf', { type: 'application/pdf' })],
+          },
+        } as unknown as Event,
+        ANEXO_2.id,
+        ANEXO_2.requirementCode,
+      );
+      fixture.detectChanges();
+
+      expect(conCheck('Anexo 2: Formulario de Protocolo')).toBeTrue();
+      expect(conSubir('Anexo 2: Formulario de Protocolo')).toBeFalse();
+      expect(progreso()).toBe('2 / 2');
+      expect(mockProtocoloService.getChecklist.calls.count()).toBe(checklistAntes);
+      expect(mockProtocoloService.obtenerProtocolo.calls.count()).toBe(protocoloAntes);
     });
   });
 
