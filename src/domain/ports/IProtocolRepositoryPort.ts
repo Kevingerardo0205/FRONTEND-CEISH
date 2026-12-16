@@ -22,6 +22,9 @@ export interface ProtocolDocumentHistoryEntry {
   sizeBytes?: number;
   path?: string;
   version?: number;
+  /** F09 D31 (T09-9): id del requisito de su versión; empareja el documento con su fila. */
+  requirementId?: number;
+  versionId?: number;
 }
 
 export interface RiskLevel {

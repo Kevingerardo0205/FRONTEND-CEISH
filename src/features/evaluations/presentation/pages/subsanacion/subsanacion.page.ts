@@ -72,6 +72,8 @@ interface ProtocolDocument {
   type?: string;
   name?: string;
   title?: string;
+  requirementId?: number;
+  versionId?: number;
 }
 
 @Component({
@@ -1239,16 +1241,16 @@ export class SubsanacionPage implements OnInit {
       );
     }
 
-    // Si se pasa el objeto ChecklistRequirement completo
+    // F09 D31 (T09-9): con requirementId solo vale el id (los ids del checklist son de la versión);
+    // el código o el nombre quedan para documentos que no lo traen.
     return (
       docs.find((d) => {
-        const matchId =
-          req.id && (d as unknown as Record<string, unknown>)['requirementId'] === req.id;
+        if (typeof d.requirementId === 'number') return d.requirementId === req.id;
         const matchCode =
           req.requirementCode &&
           ((d.path && d.path.toLowerCase().includes(req.requirementCode.toLowerCase())) ||
             (d.type && d.type.toLowerCase().includes(req.requirementCode.toLowerCase())));
-        return matchId || matchCode;
+        return !!matchCode;
       }) || null
     );
   }

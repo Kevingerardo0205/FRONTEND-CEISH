@@ -32,6 +32,8 @@ interface RawDocumentFromApi {
   requirementName?: string;
   tipoDocumento?: { nombre?: string };
   reception?: { version?: { versionNumber?: number } };
+  requirementId?: number;
+  versionId?: number;
 }
 
 interface RawVersionFromApi {
@@ -246,6 +248,9 @@ export class ProtocolApiAdapter extends IProtocolRepositoryPort {
           version: doc.versionNumber || doc.version || doc.reception?.version?.versionNumber || 1,
           fileName: doc.fileName || doc.name || 'Documento sin nombre',
           uploadedAt: doc.uploadedAt || doc.uploaded_at || '',
+          // F09 D31 (T09-9): sin estos, Subsanación emparejaba por nombre y no reconocía el documento.
+          requirementId: doc.requirementId,
+          versionId: doc.versionId,
         };
       });
     };

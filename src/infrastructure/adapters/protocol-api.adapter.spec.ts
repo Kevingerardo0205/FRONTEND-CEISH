@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ProtocolEntity } from '@domain/entities/protocol.entity';
+import { ProtocolDocumentHistoryEntry } from '@domain/ports/IProtocolRepositoryPort';
 import { ProtocolApiAdapter } from './protocol-api.adapter';
 
 /**
@@ -127,5 +128,58 @@ describe('ProtocolApiAdapter.mapToEntity (F10 D19, TSK-001.27)', () => {
     });
 
     expect(p.principalInvestigator).toBe('Investigador de la lista');
+  });
+});
+
+/** F09 D31 (T09-9): `GET /documents/protocol/:id` con la forma de `DocumentOrmEntity`. Datos ficticios. */
+describe('ProtocolApiAdapter.getDocumentHistory (F09 D31, T09-9)', () => {
+  let adapter: ProtocolApiAdapter;
+  let httpMock: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    adapter = TestBed.inject(ProtocolApiAdapter);
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => httpMock.verify());
+
+  it('copia requirementId y versionId de cada documento', () => {
+    let docs: ProtocolDocumentHistoryEntry[] = [];
+    adapter.getDocumentHistory('5').subscribe((d) => (docs = d));
+    httpMock
+      .expectOne((req) => req.method === 'GET' && req.url.endsWith('/documents/protocol/5'))
+      .flush({
+        statusCode: 200,
+        message: 'Success',
+        data: [
+          {
+            id: 30,
+            protocolId: 5,
+            versionId: 12,
+            requirementId: 41,
+            fileName: 'zz-test-anexo-2.pdf',
+            path: 'protocols/5/v2/requirements/41/zz-test-anexo-2.pdf',
+            sizeBytes: '1024',
+            requirement: { requirementName: 'Anexo 2: Formulario de Protocolo' },
+            tipoDocumento: null,
+          },
+          {
+            id: 31,
+            protocolId: 5,
+            fileName: 'zz-test-sin-requisito.pdf',
+            path: 'protocols/5/zz-test-sin-requisito.pdf',
+          },
+        ],
+      });
+
+    expect(docs.map((d) => [d.id, d.requirementId, d.versionId])).toEqual([
+      [30, 41, 12],
+      [31, undefined, undefined],
+    ]);
+    expect(docs[0].type).toBe('Anexo 2: Formulario de Protocolo');
+    expect(docs[0].path).toBe('protocols/5/v2/requirements/41/zz-test-anexo-2.pdf');
   });
 });
