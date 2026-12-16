@@ -11,6 +11,7 @@ const REUNION: NextMeeting = {
   fechaReunion: '2026-11-10T14:00:00.000Z',
   lugar: { nombre: 'Sala de prueba', esVirtual: false, enlaceReunion: null },
   protocolosATratar: 3,
+  informesATratar: 0,
 };
 
 describe('ProximaReunionCardComponent (F01 T01-5)', () => {
@@ -50,9 +51,33 @@ describe('ProximaReunionCardComponent (F01 T01-5)', () => {
     expect(t).toContain('1 protocolo a tratar');
   });
 
-  it('nunca muestra "informes"', () => {
-    const conInformes = { ...REUNION, informesATratar: 4 } as NextMeeting;
-    expect(texto(render('listo', conInformes)).toLowerCase()).not.toContain('informe');
+  it('tarjeta con informes: «N protocolos · M informes de seguimiento» (F04b, F01 v0.6)', () => {
+    const el = render('listo', { ...REUNION, informesATratar: 2 });
+    expect(el.querySelector('.reunion__protocolos')?.textContent?.trim()).toBe(
+      '3 protocolos · 2 informes de seguimiento',
+    );
+  });
+
+  it('tarjeta con informes en singular: «1 protocolo · 1 informe de seguimiento» (F04b)', () => {
+    const el = render('listo', { ...REUNION, protocolosATratar: 1, informesATratar: 1 });
+    expect(el.querySelector('.reunion__protocolos')?.textContent?.trim()).toBe(
+      '1 protocolo · 1 informe de seguimiento',
+    );
+  });
+
+  it('tarjeta sin informes (M = 0): solo los protocolos, como antes (F04b)', () => {
+    const el = render('listo', REUNION);
+    expect(el.querySelector('.reunion__protocolos')?.textContent?.trim()).toBe(
+      '3 protocolos a tratar',
+    );
+    expect(texto(el).toLowerCase()).not.toContain('informe');
+  });
+
+  it('protocolos 0 e informes 0: el texto de hoy (F04b)', () => {
+    const el = render('listo', { ...REUNION, protocolosATratar: 0, informesATratar: 0 });
+    expect(el.querySelector('.reunion__protocolos')?.textContent?.trim()).toBe(
+      '0 protocolos a tratar',
+    );
   });
 
   it('lugar null: no hay línea de lugar y el resto se ve', () => {

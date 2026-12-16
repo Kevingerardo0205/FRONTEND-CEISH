@@ -19,6 +19,7 @@ import {
   PaginationMeta,
   PendingFollowUpReport,
   PendingProtocol,
+  RevisionesResumen,
   TipoHito,
   TIPOS_HITO,
 } from '@domain/entities/meeting.entity';
@@ -68,6 +69,8 @@ export class MeetingMapper {
       place: raw['place'] === null ? null : MeetingMapper.toPlace(raw['place'], `${path}.place`),
       agendaPdfUrl: str(raw, 'agendaPdfUrl', path),
       protocolCount: num(raw, 'protocolCount', path),
+      // TSK-016-SG08e: ausente en respuestas anteriores → 0 (F04 spec-ui D9); si viene, se valida.
+      informesCount: raw['informesCount'] === undefined ? 0 : num(raw, 'informesCount', path),
     };
   }
 
@@ -99,6 +102,8 @@ export class MeetingMapper {
       tipoHito:
         raw['tipoHito'] === null || raw['tipoHito'] === undefined ? null : tipoHito(raw, path),
       numeroSecuencia: absentAsNull(raw, 'numeroSecuencia', path, nullableNum),
+      // TSK-016-SG08e: ausente (respuesta anterior) o null → null; si viene, se valida.
+      revisionesResumen: absentAsNull(raw, 'revisionesResumen', path, nullableRevisionesResumen),
     };
   }
 
@@ -199,7 +204,8 @@ export class MeetingMapper {
 
   /**
    * `data` de GET /meetings/next (F01 T01-4, spec-003 RF-ALR.f.7): `null` → `null` (no hay
-   * reunión). `informesATratar` se ignora. `enlaceReunion` debe ser string o null y, además,
+   * reunión). `informesATratar` es número desde TSK-016-SG08e; null o ausente (backend
+   * anterior) → 0 (F01 spec-ui v0.6). `enlaceReunion` debe ser string o null y, además,
    * solo se conserva si es `http:`/`https:` (`safeHttpUrl`, spec-ui §7.3).
    */
   static toNextMeeting(value: unknown, path = 'data'): NextMeeting | null {
@@ -215,6 +221,7 @@ export class MeetingMapper {
           ? null
           : MeetingMapper.toNextMeetingPlace(raw['lugar'], `${path}.lugar`),
       protocolosATratar: num(raw, 'protocolosATratar', path),
+      informesATratar: absentAsNull(raw, 'informesATratar', path, nullableNum) ?? 0,
     };
   }
 
@@ -271,6 +278,23 @@ function absentAsNull<T>(
   read: (raw: Raw, key: string, path: string) => T | null,
 ): T | null {
   return raw[key] === undefined ? null : read(raw, key, path);
+}
+
+function nullableRevisionesResumen(raw: Raw, key: string, path: string): RevisionesResumen | null {
+  const v = raw[key];
+  if (v === null) return null;
+  const p = `${path}.${key}`;
+  const resumen = asObject(v, p);
+  const rec = asObject(resumen['recomendaciones'], `${p}.recomendaciones`);
+  return {
+    total: num(resumen, 'total', p),
+    entregadas: num(resumen, 'entregadas', p),
+    recomendaciones: {
+      APROBADO: num(rec, 'APROBADO', `${p}.recomendaciones`),
+      OBSERVADO: num(rec, 'OBSERVADO', `${p}.recomendaciones`),
+      CIERRE_DEFINITIVO: num(rec, 'CIERRE_DEFINITIVO', `${p}.recomendaciones`),
+    },
+  };
 }
 
 function nullableItemTipo(raw: Raw, path: string): MeetingItemTipo | null {

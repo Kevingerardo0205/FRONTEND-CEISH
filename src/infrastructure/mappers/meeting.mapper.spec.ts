@@ -19,6 +19,7 @@ const SUMMARY_WITH_PLACE = {
   },
   agendaPdfUrl: '/api/evaluations/meetings/6f1c2a10-1b2c-4d3e-8f90-0a1b2c3d4e5f/pdf',
   protocolCount: 2,
+  informesCount: 1,
 };
 
 const SUMMARY_NULLS = {
@@ -63,7 +64,25 @@ describe('MeetingMapper', () => {
         },
         agendaPdfUrl: '/api/evaluations/meetings/6f1c2a10-1b2c-4d3e-8f90-0a1b2c3d4e5f/pdf',
         protocolCount: 2,
+        informesCount: 1,
       });
+    });
+
+    it('mapea informesCount (F04b, TSK-016-SG08e)', () => {
+      const m = MeetingMapper.toMeeting({ ...SUMMARY_WITH_PLACE, informesCount: 4 });
+      expect(m.informesCount).toBe(4);
+      expect(m.protocolCount).toBe(2);
+    });
+
+    it('informesCount ausente (respuesta anterior a SG08e) → 0 (F04b, D9)', () => {
+      expect('informesCount' in SUMMARY_NULLS).toBeFalse();
+      expect(MeetingMapper.toMeeting(SUMMARY_NULLS).informesCount).toBe(0);
+    });
+
+    it('informesCount con otro tipo → MeetingContractError (F04b)', () => {
+      expect(() =>
+        MeetingMapper.toMeeting({ ...SUMMARY_WITH_PLACE, informesCount: '1' }),
+      ).toThrowError(MeetingContractError);
     });
 
     it('conserva meetingDate, academicYear y place nulos sin inventar valores', () => {
@@ -182,6 +201,7 @@ describe('MeetingMapper', () => {
           informeEntregadoId: null,
           tipoHito: null,
           numeroSecuencia: null,
+          revisionesResumen: null,
         },
         {
           order: 2,
@@ -197,6 +217,7 @@ describe('MeetingMapper', () => {
           informeEntregadoId: null,
           tipoHito: null,
           numeroSecuencia: null,
+          revisionesResumen: null,
         },
       ]);
     });
@@ -238,9 +259,76 @@ describe('MeetingMapper', () => {
           informeEntregadoId: 7,
           tipoHito: 'INFORME_AVANCE',
           numeroSecuencia: 2,
+          revisionesResumen: null,
         },
       ]);
       expect(Object.keys(detail.protocols[0])).not.toContain('tipoPuntoAgenda');
+    });
+
+    const INFORME_SG08E = {
+      order: 3,
+      protocolId: null,
+      versionId: null,
+      versionNumber: null,
+      ceishCode: 'CEISH-2026-042',
+      title: 'Estudio C',
+      studyType: null,
+      investigatorName: 'Investigadora de prueba',
+      normativeDeadline: null,
+      itemTipo: 'INFORME_SEGUIMIENTO',
+      informeEntregadoId: 7,
+      tipoHito: 'INFORME_AVANCE',
+      numeroSecuencia: 2,
+      tipoPuntoAgenda: 'INFORME_AVANCE',
+      revisionesResumen: {
+        total: 2,
+        entregadas: 1,
+        recomendaciones: { APROBADO: 0, OBSERVADO: 1, CIERRE_DEFINITIVO: 0 },
+      },
+    };
+
+    it('revisionesResumen mapeado en INFORME_SEGUIMIENTO (F04b, TSK-016-SG08e)', () => {
+      const detail = MeetingMapper.toDetail({
+        ...SUMMARY_WITH_PLACE,
+        protocols: [INFORME_SG08E],
+      });
+      expect(detail.protocols[0].revisionesResumen).toEqual({
+        total: 2,
+        entregadas: 1,
+        recomendaciones: { APROBADO: 0, OBSERVADO: 1, CIERRE_DEFINITIVO: 0 },
+      });
+      expect(detail.informesCount).toBe(1);
+    });
+
+    it('revisionesResumen null en PROTOCOLO o sin permiso → null (F04b)', () => {
+      const detail = MeetingMapper.toDetail({
+        ...SUMMARY_WITH_PLACE,
+        protocols: [{ ...INFORME_SG08E, revisionesResumen: null }],
+      });
+      expect(detail.protocols[0].revisionesResumen).toBeNull();
+    });
+
+    it('revisionesResumen ausente (respuesta anterior a SG08e) → null (F04b)', () => {
+      const { revisionesResumen: _omitido, ...anterior } = INFORME_SG08E;
+      const detail = MeetingMapper.toDetail({ ...SUMMARY_WITH_PLACE, protocols: [anterior] });
+      expect(detail.protocols[0].revisionesResumen).toBeNull();
+    });
+
+    it('revisionesResumen sin entregadas → MeetingContractError en la ruta del campo (F04b)', () => {
+      const { entregadas: _omitido, ...sinEntregadas } = INFORME_SG08E.revisionesResumen;
+      let error: unknown;
+      try {
+        MeetingMapper.toDetail({
+          ...SUMMARY_WITH_PLACE,
+          protocols: [{ ...INFORME_SG08E, revisionesResumen: sinEntregadas }],
+        });
+      } catch (e) {
+        error = e;
+      }
+      expect(error instanceof MeetingContractError).toBeTrue();
+      expect((error as MeetingContractError).message).toContain(
+        'data.protocols[0].revisionesResumen.entregadas',
+      );
     });
 
     it('sin los campos de SG08b (respuesta anterior) los deja en null', () => {
@@ -588,7 +676,7 @@ const NEXT = {
   fechaReunion: '2026-11-10T14:00:00.000Z',
   lugar: { nombre: 'Sala del CEISH', esVirtual: false, enlaceReunion: null },
   protocolosATratar: 3,
-  informesATratar: null,
+  informesATratar: 2,
 };
 
 function contractErrorDe(fn: () => unknown): MeetingContractError {
@@ -602,7 +690,7 @@ function contractErrorDe(fn: () => unknown): MeetingContractError {
 }
 
 describe('MeetingMapper.toNextMeeting (F01 T01-4)', () => {
-  it('mapea el contrato completo con las claves del contrato e ignora informesATratar', () => {
+  it('mapea el contrato completo con las claves del contrato, informesATratar incluido (F04b)', () => {
     const r = MeetingMapper.toNextMeeting(NEXT);
     expect(r).toEqual({
       id: '7a1b2c3d-0000-4000-8000-0000000000aa',
@@ -611,8 +699,22 @@ describe('MeetingMapper.toNextMeeting (F01 T01-4)', () => {
       fechaReunion: '2026-11-10T14:00:00.000Z',
       lugar: { nombre: 'Sala del CEISH', esVirtual: false, enlaceReunion: null },
       protocolosATratar: 3,
+      informesATratar: 2,
     });
-    expect(r !== null && 'informesATratar' in r).toBeFalse();
+  });
+
+  it('informesATratar null o ausente (backend anterior a SG08e) → 0 (F04b)', () => {
+    expect(MeetingMapper.toNextMeeting({ ...NEXT, informesATratar: null })?.informesATratar).toBe(
+      0,
+    );
+    const { informesATratar: _omitido, ...anterior } = NEXT;
+    expect(MeetingMapper.toNextMeeting(anterior)?.informesATratar).toBe(0);
+  });
+
+  it('informesATratar con otro tipo → MeetingContractError (F04b)', () => {
+    expect(
+      contractErrorDe(() => MeetingMapper.toNextMeeting({ ...NEXT, informesATratar: '2' })).path,
+    ).toBe('data.informesATratar');
   });
 
   it('data: null → null (no hay reunión)', () => {

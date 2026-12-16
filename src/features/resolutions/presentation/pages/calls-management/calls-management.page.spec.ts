@@ -26,6 +26,7 @@ function meeting(id: string, meetingDate: string | null, meetingNumber = `N-${id
     place: null,
     agendaPdfUrl: `/api/evaluations/meetings/${id}/pdf`,
     protocolCount: 0,
+    informesCount: 0,
   };
 }
 
@@ -110,6 +111,7 @@ function item(order: number, extra: Partial<MeetingProtocol>): MeetingProtocol {
     informeEntregadoId: null,
     tipoHito: null,
     numeroSecuencia: null,
+    revisionesResumen: null,
     ...extra,
   };
 }
@@ -498,6 +500,77 @@ describe('CallsManagementPage', () => {
       const protocols = text('[data-testid="detail-protocols"] tbody') ?? '';
       expect(protocols).toContain('CEISH-2026-015');
       expect(protocols).not.toContain('CEISH-2026-042');
+    });
+
+    describe('contadores y revisiones (F04b)', () => {
+      const informe = (order: number, extra: Partial<MeetingProtocol> = {}) =>
+        item(order, {
+          itemTipo: 'INFORME_SEGUIMIENTO',
+          informeEntregadoId: order,
+          ceishCode: `CEISH-2026-0${order}0`,
+          tipoHito: 'INFORME_AVANCE',
+          numeroSecuencia: 2,
+          ...extra,
+        });
+      const RESUMEN = {
+        total: 2,
+        entregadas: 1,
+        recomendaciones: { APROBADO: 0, OBSERVADO: 1, CIERRE_DEFINITIVO: 0 },
+      };
+
+      it('Expedientes: dos cifras separadas «3 protocolos» y «2 informes», sin sumarlas', () => {
+        setup({ meetings: [{ ...meeting('m1', null), protocolCount: 3, informesCount: 2 }] });
+        expect(text('[data-testid="count-protocols"]')).toBe('3 protocolos');
+        expect(text('[data-testid="count-reports"]')).toBe('2 informes');
+        expect(text('table.minimal-table tbody tr td.text-center')).not.toContain('5');
+      });
+
+      it('Expedientes: singular «1 protocolo» y «1 informe»; 0 informes también se muestra', () => {
+        setup({ meetings: [{ ...meeting('m1', null), protocolCount: 1, informesCount: 1 }] });
+        expect(text('[data-testid="count-protocols"]')).toBe('1 protocolo');
+        expect(text('[data-testid="count-reports"]')).toBe('1 informe');
+      });
+
+      it('Sección III: muestra el resumen cuando revisionesResumen != null', () => {
+        openDetail([informe(2, { revisionesResumen: RESUMEN })]);
+        expect(
+          root().querySelector('[data-testid="detail-reports-reviews-header"]'),
+        ).not.toBeNull();
+        expect(text('[data-testid="detail-report-reviews"]')).toBe(
+          '2 revisores · 1 entregó · 1 Observado',
+        );
+      });
+
+      it('Sección III: solo las recomendaciones con valor > 0, en plural «entregaron»', () => {
+        openDetail([
+          informe(2, {
+            revisionesResumen: {
+              total: 3,
+              entregadas: 3,
+              recomendaciones: { APROBADO: 2, OBSERVADO: 0, CIERRE_DEFINITIVO: 1 },
+            },
+          }),
+        ]);
+        expect(text('[data-testid="detail-report-reviews"]')).toBe(
+          '3 revisores · 3 entregaron · 2 Aprobado · 1 Cierre definitivo',
+        );
+      });
+
+      it("Sección III: celda '—' cuando revisionesResumen null y otro informe sí trae resumen", () => {
+        openDetail([informe(2, { revisionesResumen: RESUMEN }), informe(3)]);
+        const celdas = Array.from(
+          root().querySelectorAll('[data-testid="detail-report-reviews"]'),
+        ).map((c) => c.textContent?.trim());
+        expect(celdas).toEqual(['2 revisores · 1 entregó · 1 Observado', '—']);
+      });
+
+      it('Sección III: la columna Revisiones no aparece cuando todos los resúmenes son null', () => {
+        openDetail([informe(2), informe(3)]);
+        expect(root().querySelector('[data-testid="detail-reports"]')).not.toBeNull();
+        expect(root().querySelector('[data-testid="detail-reports-reviews-header"]')).toBeNull();
+        expect(root().querySelector('[data-testid="detail-report-reviews"]')).toBeNull();
+        expect(text('[data-testid="detail-reports"] thead') ?? '').not.toContain('Revisiones');
+      });
     });
   });
 });

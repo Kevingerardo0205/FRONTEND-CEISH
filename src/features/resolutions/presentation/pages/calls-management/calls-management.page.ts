@@ -480,6 +480,9 @@ function isoToLocalInput(iso: string): string {
                 <th>Título</th>
                 <th>Informe</th>
                 <th>Investigador</th>
+                <th *ngIf="showReviewsColumn()" data-testid="detail-reports-reviews-header">
+                  Revisiones
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -489,6 +492,9 @@ function isoToLocalInput(iso: string): string {
                 <td>{{ r.title || '—' }}</td>
                 <td>{{ itemReportLabel(r) }}</td>
                 <td>{{ r.investigatorName || '—' }}</td>
+                <td *ngIf="showReviewsColumn()" data-testid="detail-report-reviews">
+                  {{ reviewsLabel(r) }}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -523,7 +529,12 @@ function isoToLocalInput(iso: string): string {
               <td class="text-secondary">{{ c.place?.name || 'Sin lugar asignado' }}</td>
               <td>{{ c.status }}</td>
               <td class="text-center">
-                <span class="count-pill">{{ c.protocolCount }}</span>
+                <span class="count-pill" data-testid="count-protocols">{{
+                  countLabel(c.protocolCount, 'protocolo', 'protocolos')
+                }}</span>
+                <span class="count-pill ms-1" data-testid="count-reports">{{
+                  countLabel(c.informesCount, 'informe', 'informes')
+                }}</span>
               </td>
               <td class="text-end">
                 <button
@@ -1061,6 +1072,33 @@ export class CallsManagementPage implements OnInit {
   itemReportLabel(item: MeetingProtocol): string {
     if (item.tipoHito === null || item.numeroSecuencia === null) return '—';
     return labelInformeSeguimiento(item.tipoHito, item.numeroSecuencia);
+  }
+
+  /** Columna «Expedientes» (F04 spec-ui D8): «3 protocolos», «1 informe». */
+  countLabel(n: number, singular: string, plural: string): string {
+    return `${n} ${n === 1 ? singular : plural}`;
+  }
+
+  /** Columna «Revisiones» de la Sección III: solo si algún informe trae resumen (F04 spec-ui D10). */
+  showReviewsColumn = computed(() =>
+    this.detailReports().some((r) => r.revisionesResumen !== null),
+  );
+
+  /** «2 revisores · 1 entregó · 1 Observado»; solo recomendaciones con valor > 0; null → «—». */
+  reviewsLabel(item: MeetingProtocol): string {
+    const rs = item.revisionesResumen;
+    if (rs === null) return '—';
+    const parts = [
+      rs.total === 1 ? '1 revisor' : `${rs.total} revisores`,
+      rs.entregadas === 1 ? '1 entregó' : `${rs.entregadas} entregaron`,
+    ];
+    const recs: [number, string][] = [
+      [rs.recomendaciones.APROBADO, 'Aprobado'],
+      [rs.recomendaciones.OBSERVADO, 'Observado'],
+      [rs.recomendaciones.CIERRE_DEFINITIVO, 'Cierre definitivo'],
+    ];
+    for (const [n, label] of recs) if (n > 0) parts.push(`${n} ${label}`);
+    return parts.join(' · ');
   }
 
   loadPlaces() {

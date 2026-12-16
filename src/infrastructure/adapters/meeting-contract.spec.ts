@@ -31,6 +31,7 @@ const LIST_ENVELOPE = {
       },
       agendaPdfUrl: '/api/evaluations/meetings/aaaaaaaa-0000-4000-8000-000000000003/pdf',
       protocolCount: 3,
+      informesCount: 1,
     },
     {
       id: 'aaaaaaaa-0000-4000-8000-000000000002',
@@ -49,6 +50,7 @@ const LIST_ENVELOPE = {
       },
       agendaPdfUrl: '/api/evaluations/meetings/aaaaaaaa-0000-4000-8000-000000000002/pdf',
       protocolCount: 1,
+      informesCount: 0,
     },
     {
       id: 'aaaaaaaa-0000-4000-8000-000000000001',
@@ -61,6 +63,7 @@ const LIST_ENVELOPE = {
       place: null,
       agendaPdfUrl: '/api/evaluations/meetings/aaaaaaaa-0000-4000-8000-000000000001/pdf',
       protocolCount: 0,
+      informesCount: 0,
     },
   ],
   meta: { total: 3, page: 1, limit: 10 },
@@ -87,6 +90,7 @@ const DETAIL_ENVELOPE = {
         tipoHito: null,
         numeroSecuencia: null,
         tipoPuntoAgenda: null,
+        revisionesResumen: null,
       },
       {
         order: 2,
@@ -103,6 +107,7 @@ const DETAIL_ENVELOPE = {
         tipoHito: null,
         numeroSecuencia: null,
         tipoPuntoAgenda: null,
+        revisionesResumen: null,
       },
       {
         order: 3,
@@ -119,6 +124,7 @@ const DETAIL_ENVELOPE = {
         tipoHito: null,
         numeroSecuencia: null,
         tipoPuntoAgenda: null,
+        revisionesResumen: null,
       },
       {
         order: 4,
@@ -135,6 +141,11 @@ const DETAIL_ENVELOPE = {
         tipoHito: 'INFORME_FINAL',
         numeroSecuencia: 1,
         tipoPuntoAgenda: 'INFORME_FIN',
+        revisionesResumen: {
+          total: 2,
+          entregadas: 1,
+          recomendaciones: { APROBADO: 0, OBSERVADO: 1, CIERRE_DEFINITIVO: 0 },
+        },
       },
     ],
   },
@@ -230,6 +241,37 @@ describe('CONTRATO /api/evaluations/meetings', () => {
         numeroSecuencia: 1,
       }),
     );
+  });
+
+  it('GET /meetings: contrato incluye informesCount junto a protocolCount (F04b, TSK-016-SG08e)', () => {
+    let counts: [number, number][] = [];
+    repo.list().subscribe((r) => (counts = r.items.map((m) => [m.protocolCount, m.informesCount])));
+    httpMock.expectOne('/api/evaluations/meetings').flush(LIST_ENVELOPE);
+    expect(counts).toEqual([
+      [3, 1],
+      [1, 0],
+      [0, 0],
+    ]);
+  });
+
+  it('GET /meetings/:id: revisionesResumen con datos en el informe y null en los protocolos (F04b)', () => {
+    let resumenes: unknown[] = [];
+    repo
+      .getById('aaaaaaaa-0000-4000-8000-000000000003')
+      .subscribe((d) => (resumenes = d.protocols.map((p) => p.revisionesResumen)));
+    httpMock
+      .expectOne('/api/evaluations/meetings/aaaaaaaa-0000-4000-8000-000000000003')
+      .flush(DETAIL_ENVELOPE);
+    expect(resumenes).toEqual([
+      null,
+      null,
+      null,
+      {
+        total: 2,
+        entregadas: 1,
+        recomendaciones: { APROBADO: 0, OBSERVADO: 1, CIERRE_DEFINITIVO: 0 },
+      },
+    ]);
   });
 
   it('GET /meetings/pending-follow-up-reports: los 7 campos del contrato', () => {
