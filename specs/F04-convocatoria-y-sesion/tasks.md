@@ -1,11 +1,39 @@
 # F04 · Convocatoria y sesión — tareas
 
-**Versión:** 0.1 · **Fecha:** 15/12/2026
-**Referencia:** `spec-ui.md` v0.1, `plan.md` v0.1.
+**Versión:** 0.2 · **Fecha:** 16/12/2026
+**Referencia:** `spec-ui.md` v0.2, `plan.md` v0.2.
 
 ---
 
 ## §1 Tareas activas
+
+### F04-T02 (F04b) · Contadores de informes y resumen de revisiones
+
+**Capa:** domain → infrastructure → presentation (sin archivos nuevos de código).
+**Rama:** `feat/F04b-contadores-informes`
+**Backend:** TSK-016-SG08e (spec-003 v1.7.39, decisiones 63 y 64).
+**Estado:** pendiente.
+
+**Alcance:** `informesCount` en la lista y el detalle (columna «Expedientes» con dos cifras, D8;
+ausente → 0, D9); `revisionesResumen` en los ítems de informe (columna «Revisiones» de la
+Sección III, D10); `informesATratar` en la tarjeta de próxima reunión (F01 spec-ui v0.6);
+payloads anonimizados en `meeting-transport-envelope.spec.ts` (D11), que cierra la anonimización
+pendiente de las capturas.
+
+**Archivos a editar:** los de `plan.md` §3.
+
+**Pruebas nuevas (mínimo):** mapper: `informesCount`, `informesCount` ausente → 0,
+`revisionesResumen` mapeado, `null` en PROTOCOLO, ausente → `null`; contrato: `informesCount` en
+la lista y `revisionesResumen` en el detalle; página: resumen en la Sección III, «—» con `null`,
+columna oculta cuando todo es `null`, «Expedientes» con dos cifras; tarjeta con informes y sin
+informes; ningún nombre real en las capturas.
+
+**Mutaciones:** quitar `informesCount` de `toMeeting`; `revisionesResumen` siempre `null`; omitir
+`entregadas`; la tarjeta ignora `informesATratar`; la columna «Revisiones» visible con todo `null`;
+sumar protocolos e informes en una sola cifra.
+
+**Criterio de terminado:** `tsc --noEmit` (app y spec) sin errores; `ng test` 0 fallos; `npx eslint`
+sin errores en los archivos tocados; build prod exitoso; las 6 mutaciones detectadas. Dos rondas.
 
 ### F04-T01 · Informes de seguimiento en la creación y el detalle de la convocatoria
 

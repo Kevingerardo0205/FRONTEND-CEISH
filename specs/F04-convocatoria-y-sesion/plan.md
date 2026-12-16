@@ -1,7 +1,8 @@
 # F04 · Convocatoria y sesión — plan de construcción
 
-**Versión:** 0.1 · **Fecha:** 15/12/2026
-**Referencia:** `spec-ui.md` v0.1, `tasks.md` F04-T01.
+**Versión:** 0.2 · **Fecha:** 16/12/2026
+**Referencia:** `spec-ui.md` v0.2, `tasks.md` F04-T01 y F04-T02.
+**Historial:** 0.1 (15/12/2026) F04-T01 · 0.2 (16/12/2026) §3 F04-T02 (F04b).
 
 ---
 
@@ -23,3 +24,15 @@ llama al port directamente, como el resto de pantallas de la Secretaría.
 
 Se extienden las specs existentes: `meeting.mapper.spec.ts`, `meeting-api.adapter.spec.ts`,
 `meeting-contract.spec.ts`, `calls-management.page.spec.ts`.
+
+## 3. Capas y archivos (F04-T02 «F04b»: contadores de informes y resumen de revisiones)
+
+Sin archivos nuevos de código.
+
+| Capa | Archivo | Cambio |
+|---|---|---|
+| domain | `src/domain/entities/meeting.entity.ts` | `RevisionesResumen`; `Meeting.informesCount`; `MeetingProtocol.revisionesResumen`; `NextMeeting.informesATratar` |
+| infrastructure | `src/infrastructure/mappers/meeting.mapper.ts` | `toMeeting`: `informesCount` ausente → 0 (D9); `toMeetingProtocol`: `revisionesResumen` ausente → `null`, si viene se valida; `toNextMeeting`: `informesATratar` (null o ausente → 0, F01 v0.6) |
+| presentation | `calls-management.page.ts` | columna «Expedientes» con dos `count-pill` (D8); columna «Revisiones» de la Sección III (D10) |
+| presentation | `proxima-reunion-card.component.ts` (F01) | línea «N protocolos · M informes de seguimiento» |
+| pruebas | `meeting.mapper.spec.ts`, `meeting-contract.spec.ts`, `meeting-api.adapter.spec.ts`, `meeting-transport-envelope.spec.ts` (D11), `calls-management.page.spec.ts`, `proxima-reunion-card.component.spec.ts` | casos nuevos y fixtures con los campos de SG08e |
