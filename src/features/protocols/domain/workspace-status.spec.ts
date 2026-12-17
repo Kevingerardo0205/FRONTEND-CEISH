@@ -3,6 +3,7 @@ import * as workspaceStatus from './workspace-status';
 import {
   UNKNOWN_STATUS_LABEL,
   isAssignmentStatus,
+  isReceptionClosed,
   workspaceStatusCode,
   workspaceStatusLabel,
 } from './workspace-status';
@@ -62,6 +63,28 @@ describe('isAssignmentStatus: acciones de la etapa ASIGNACION (F10 D13, D19)', (
     }
     expect(isAssignmentStatus(null)).toBeFalse();
   });
+});
+
+describe('isReceptionClosed: recepción cerrada (F02 E18)', () => {
+  for (const status of ['COMPLETO', 'INCOMPLETO', 'ARCHIVADO']) {
+    it(status + ' está cerrada', () => {
+      expect(isReceptionClosed(status)).toBeTrue();
+    });
+  }
+
+  for (const status of [
+    'BORRADOR',
+    'EN_REVISION_SECRETARIA',
+    'PENDIENTE_SUBSANACION',
+    'EVALUACION_SUBSANACIONES',
+    '',
+    null,
+    undefined,
+  ]) {
+    it(String(status) + ' no está cerrada', () => {
+      expect(isReceptionClosed(status)).toBeFalse();
+    });
+  }
 });
 
 describe('workspaceStatusLabel (F10 D13)', () => {

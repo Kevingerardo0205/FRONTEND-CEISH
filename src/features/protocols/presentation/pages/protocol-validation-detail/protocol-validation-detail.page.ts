@@ -29,6 +29,7 @@ import { ProtocolWorkspaceService } from '../../../application/services/protocol
 import { S3StorageService } from '@infrastructure/services/s3-storage.service';
 import { ActiveRoleFacade } from '@features/shell/application/active-role.facade';
 import { WORKSPACE_ACTION_ROLES } from '../../../domain/workspace-tab-roles';
+import { isReceptionClosed } from '../../../domain/workspace-status';
 import { ProtocoloService } from '@features/investigador/application/services/protocolo.service';
 import { resolveEstado } from '@shared/utils/estado.resolver';
 import { ProtocolStatusLabelPipe } from '@shared/pipes/protocol-status-label.pipe';
@@ -475,7 +476,7 @@ import { ProtocolStatusClassPipe } from '@shared/pipes/protocol-status-class.pip
                 *ngIf="
                   header()?.ceishCode &&
                   header()?.ceishCode !== 'TRÁMITE EN PROCESO' &&
-                  (canValidate() || (isInvestigador() && isFinalized()))
+                  (canValidate() || (isInvestigador() && isReceptionApproved()))
                 "
                 mat-stroked-button
                 color="accent"
@@ -1087,14 +1088,12 @@ export class ProtocolValidationDetailPage implements OnInit {
     );
   });
 
-  isFinalized = computed(() => {
-    // Está finalizado solo si el progreso es 100% (todo aprobado) Y además ya existe un código generado
-    return (
-      this.progress() === 100 &&
-      !!this.header()?.ceishCode &&
-      this.header()?.ceishCode !== 'TRÁMITE EN PROCESO'
-    );
-  });
+  /** F02 E18: no sale de `validation-detail`, cuyo estado nunca refleja el de la recepción (TSK-F02-13). */
+  private receptionStatus = computed(() => this.workspaceService?.protocol()?.status);
+
+  isFinalized = computed(() => isReceptionClosed(this.receptionStatus()));
+
+  isReceptionApproved = computed(() => this.receptionStatus() === 'COMPLETO');
 
   verDocumento(documentId: any) {
     if (!documentId) return;
@@ -1237,6 +1236,7 @@ export class ProtocolValidationDetailPage implements OnInit {
     this.finalizeValidation.execute(this.protocolId, isComplete, this.missingItemsList).subscribe({
       next: (res) => {
         this.isProcessing = false;
+        this.reloadAfterFinalize();
         const code = res.ceishCode || res.code || 'GENERADO';
 
         const dialogRef = this.dialog.open(ReceptionSuccessDialog, {
@@ -1264,6 +1264,14 @@ export class ProtocolValidationDetailPage implements OnInit {
           this.snackBar.open(`❌ ${msg}`, 'Cerrar', { duration: 5000 });
         }
       },
+    });
+  }
+
+  private reloadAfterFinalize() {
+    this.loadValidationData();
+    this.workspaceService?.loadProtocol(this.protocolId).subscribe({
+      // El espacio ya muestra el aviso de recarga fallida (F10 D15).
+      error: () => undefined,
     });
   }
 
