@@ -4,6 +4,7 @@ import { ActivatedRoute, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { of, throwError } from 'rxjs';
 
@@ -362,11 +363,16 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
     receptionStatus: string;
     ceishCode: string | null;
     rol?: RoleCode;
+    /** T02-13: estado y documento de la última fila; por defecto, aprobada y con documento. */
+    ultimaFila?: { status: string; observations: string | null; conDocumento: boolean };
+    /** T02-13: caso de uso real, para ver las peticiones que salen. */
+    finalizarReal?: boolean;
   }
 
   let http: HttpTestingController;
   let finalize: jasmine.Spy;
   let openDialog: jasmine.Spy;
+  let openSnackBar: jasmine.Spy;
 
   const esProtocolo = (r: { method: string; url: string }) =>
     r.method === 'GET' && r.url.endsWith('/protocols/9');
@@ -412,6 +418,13 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
           uploadedAt: '2026-12-10',
           pageCount: e.version === 2 ? 0 : 3,
         },
+        ...(i === 11 && e.ultimaFila
+          ? {
+              status: e.ultimaFila.status,
+              observations: e.ultimaFila.observations,
+              ...(e.ultimaFila.conDocumento ? {} : { attachedDocument: null }),
+            }
+          : {}),
       })),
       globalStatus: {
         isComplete: false,
@@ -439,7 +452,9 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
         { provide: LoadActiveAssignmentsUseCase, useValue: {} },
         { provide: ActivatedRoute, useValue: { snapshot: { params: { id: '9' } }, parent: null } },
         { provide: ValidateChecklistItemUseCase, useValue: {} },
-        { provide: FinalizeDocumentaryValidationUseCase, useValue: { execute: finalize } },
+        e.finalizarReal
+          ? []
+          : { provide: FinalizeDocumentaryValidationUseCase, useValue: { execute: finalize } },
         { provide: S3StorageService, useValue: {} },
         { provide: ProtocoloService, useValue: {} },
         {
@@ -458,6 +473,10 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
       (fixture.componentInstance as unknown as { dialog: MatDialog }).dialog,
       'open',
     ).and.returnValue({ afterClosed: () => of() } as unknown as ReturnType<MatDialog['open']>);
+    openSnackBar = spyOn(
+      (fixture.componentInstance as unknown as { snackBar: MatSnackBar }).snackBar,
+      'open',
+    );
     fixture.detectChanges();
     http.expectOne(esDetalle).flush(detailBody(e));
     fixture.detectChanges();
@@ -487,7 +506,7 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
 
     boton().click();
 
-    expect(finalize).toHaveBeenCalledOnceWith('9', true, '');
+    expect(finalize).toHaveBeenCalledOnceWith('9');
     http.expectOne(esProtocolo);
     http.expectOne(esDetalle);
   });
@@ -566,4 +585,139 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
       expect(!!el.querySelector('.btn-cert')).toBe(visible);
     });
   }
+
+  /** F02 T02-13 (E19): caso de uso real; `http.verify()` falla si sale cualquier otra petición. */
+  describe('una sola llamada de cierre (F02 T02-13)', () => {
+    const NOTIFICAR = 'NOTIFICAR OBSERVACIONES AL INVESTIGADOR';
+    const AVISO = '.general-observations-hint';
+    const ABIERTA: Escenario = {
+      version: 1,
+      receptionStatus: 'EN_REVISION_SECRETARIA',
+      ceishCode: null,
+      finalizarReal: true,
+    };
+    const CERRADA: Escenario = { ...ABIERTA, receptionStatus: 'COMPLETO', ceishCode: CODIGO };
+
+    const esCierre = (r: { method: string; url: string }) =>
+      r.method !== 'GET' && r.url.includes('/reception/protocol/9/');
+
+    /** La única petición de cierre: `POST …/finalize` sin datos. */
+    const unicoCierre = () => {
+      const cierres = http.match(esCierre);
+      expect(cierres.map((c) => `${c.request.method} ${c.request.url.split('/').pop()}`)).toEqual([
+        'POST finalize',
+      ]);
+      expect(cierres[0].request.body).toEqual({});
+      return cierres[0];
+    };
+
+    const recargar = (e: Escenario) => {
+      http.expectOne(esProtocolo).flush(protocolBody(e));
+      http.expectOne(esDetalle).flush(detailBody(e));
+    };
+
+    const conflicto = (message: string) =>
+      [
+        { statusCode: 409, message },
+        { status: 409, statusText: 'Conflict' },
+      ] as const;
+
+    it('todo aprobado: solo POST finalize y aparece el diálogo de éxito (25)', async () => {
+      const { boton } = await render(ABIERTA);
+
+      boton().click();
+      unicoCierre().flush({
+        statusCode: 201,
+        message: 'Success',
+        data: { status: 'COMPLETO', ceishCode: CODIGO },
+      });
+      recargar(CERRADA);
+
+      expect(openDialog).toHaveBeenCalledTimes(1);
+      expect(openSnackBar).not.toHaveBeenCalled();
+    });
+
+    it('con un requisito rechazado: la misma y única petición (26)', async () => {
+      const { boton } = await render({
+        ...ABIERTA,
+        ultimaFila: { status: 'RECHAZADO', observations: 'Falta la firma', conDocumento: true },
+      });
+
+      expect(boton().textContent).toContain(NOTIFICAR);
+      boton().click();
+      unicoCierre().flush({ statusCode: 201, message: 'Success', data: { status: 'INCOMPLETO' } });
+      recargar({ ...ABIERTA, receptionStatus: 'INCOMPLETO' });
+    });
+
+    it('requisito opcional sin documento y obligatorios aprobados: solo POST finalize (27)', async () => {
+      const { fixture, boton } = await render({
+        ...ABIERTA,
+        ultimaFila: { status: 'NO_PRESENTADO', observations: null, conDocumento: false },
+      });
+
+      expect(boton().disabled).toBeFalse();
+      boton().click();
+      unicoCierre().flush({
+        statusCode: 201,
+        message: 'Success',
+        data: { status: 'COMPLETO', ceishCode: CODIGO },
+      });
+      recargar(CERRADA);
+      fixture.detectChanges();
+
+      expect(boton().textContent).toContain(FINALIZADA);
+    });
+
+    it('409 de recepción cerrada: recarga sin error y queda «REVISIÓN FINALIZADA» (28)', async () => {
+      const { fixture, boton } = await render(ABIERTA);
+
+      boton().click();
+      unicoCierre().flush(...conflicto('La recepción de la versión vigente ya está cerrada'));
+      recargar(CERRADA);
+      fixture.detectChanges();
+
+      expect(openSnackBar).not.toHaveBeenCalled();
+      expect(openDialog).not.toHaveBeenCalled();
+      expect(boton().disabled).toBeTrue();
+      expect(boton().textContent).toContain(FINALIZADA);
+    });
+
+    it('409 con la recepción abierta: muestra el mensaje del backend y el botón sigue (28)', async () => {
+      const { fixture, boton } = await render(ABIERTA);
+
+      boton().click();
+      unicoCierre().flush(...conflicto('Hay requisitos solicitados sin documento'));
+      http.expectOne(esProtocolo).flush(protocolBody(ABIERTA));
+      fixture.detectChanges();
+
+      expect(openSnackBar.calls.mostRecent().args[0]).toContain(
+        'Hay requisitos solicitados sin documento',
+      );
+      expect(boton().disabled).toBeFalse();
+    });
+
+    it('409 y la recarga falla: muestra el mensaje del backend y el botón sigue (28)', async () => {
+      const { fixture, boton } = await render(ABIERTA);
+
+      boton().click();
+      unicoCierre().flush(...conflicto('La recepción de la versión vigente ya está cerrada'));
+      http.expectOne(esProtocolo).flush(null, { status: 500, statusText: 'Error' });
+      fixture.detectChanges();
+
+      expect(openSnackBar).toHaveBeenCalledTimes(1);
+      expect(boton().disabled).toBeFalse();
+    });
+
+    it('avisa de que las observaciones generales no se envían, solo mientras se pueden escribir (29)', async () => {
+      const { fixture, el, boton } = await render(ABIERTA);
+      expect(el.querySelector(AVISO)?.textContent).toContain('no se guarda ni se envía');
+
+      boton().click();
+      unicoCierre().flush({ statusCode: 201, message: 'Success', data: { status: 'COMPLETO' } });
+      recargar(CERRADA);
+      fixture.detectChanges();
+
+      expect(el.querySelector(AVISO)).toBeNull();
+    });
+  });
 });

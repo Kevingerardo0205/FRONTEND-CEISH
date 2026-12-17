@@ -31,6 +31,7 @@ import { ActiveRoleFacade } from '@features/shell/application/active-role.facade
 import { WORKSPACE_ACTION_ROLES } from '../../../domain/workspace-tab-roles';
 import { isReceptionClosed } from '../../../domain/workspace-status';
 import { ProtocoloService } from '@features/investigador/application/services/protocolo.service';
+import { apiErrorStatus, extractApiErrorMessage } from '@shared/utils/api-error-message.util';
 import { resolveEstado } from '@shared/utils/estado.resolver';
 import { ProtocolStatusLabelPipe } from '@shared/pipes/protocol-status-label.pipe';
 import { ProtocolStatusClassPipe } from '@shared/pipes/protocol-status-class.pipe';
@@ -396,11 +397,7 @@ import { ProtocolStatusClassPipe } from '@shared/pipes/protocol-status-class.pip
         >
           <h3 class="section-title">
             <mat-icon>chat_bubble_outline</mat-icon>
-            {{
-              canValidate()
-                ? 'Observaciones Generales (Para correo al investigador)'
-                : 'Observaciones de la Secretaría'
-            }}
+            {{ canValidate() ? 'Observaciones Generales' : 'Observaciones de la Secretaría' }}
           </h3>
           <div
             *ngIf="!canValidate()"
@@ -411,7 +408,12 @@ import { ProtocolStatusClassPipe } from '@shared/pipes/protocol-status-class.pip
               {{ missingItemsList }}
             </p>
           </div>
-          <mat-form-field class="full-width" appearance="outline" *ngIf="canValidate()">
+          <mat-form-field
+            class="full-width"
+            appearance="outline"
+            subscriptSizing="dynamic"
+            *ngIf="canValidate()"
+          >
             <mat-label>Observaciones Generales / Lista de Faltantes</mat-label>
             <!-- F11 V9: con la recepción ya validada no se edita -->
             <textarea
@@ -421,6 +423,11 @@ import { ProtocolStatusClassPipe } from '@shared/pipes/protocol-status-class.pip
               [disabled]="isFinalized()"
               placeholder="Ej: Se solicita revisar el formato del Anexo 2 que se encuentra ilegible..."
             ></textarea>
+            <!-- F02 E19: limitación conocida hasta TSK-F02-11 -->
+            <mat-hint *ngIf="!isFinalized()" class="general-observations-hint"
+              >Por ahora este texto no se guarda ni se envía al investigador. El correo incluye las
+              observaciones de cada documento rechazado.</mat-hint
+            >
           </mat-form-field>
         </div>
 
@@ -1231,9 +1238,8 @@ export class ProtocolValidationDetailPage implements OnInit {
     }
 
     this.isProcessing = true;
-    const isComplete = this.progress() === 100;
 
-    this.finalizeValidation.execute(this.protocolId, isComplete, this.missingItemsList).subscribe({
+    this.finalizeValidation.execute(this.protocolId).subscribe({
       next: (res) => {
         this.isProcessing = false;
         this.reloadAfterFinalize();
@@ -1253,6 +1259,10 @@ export class ProtocolValidationDetailPage implements OnInit {
         });
       },
       error: (err) => {
+        if (apiErrorStatus(err) === 409) {
+          this.resolveFinalizeConflict(err);
+          return;
+        }
         this.isProcessing = false;
         if (err.status === 400 && err.error?.missingDocuments) {
           this.dialog.open(IncompleteValidationDialog, {
@@ -1260,11 +1270,41 @@ export class ProtocolValidationDetailPage implements OnInit {
             data: { missingDocuments: err.error.missingDocuments, deadline: err.error.deadline },
           });
         } else {
-          const msg = err.error?.message || err.message || 'Error al finalizar la recepción';
-          this.snackBar.open(`❌ ${msg}`, 'Cerrar', { duration: 5000 });
+          this.showFinalizeError(err);
         }
       },
     });
+  }
+
+  /**
+   * F02 E19: `finalize` responde 409 con la recepción ya cerrada o con solicitudes sin documento.
+   * Lo decide el estado recargado, no el texto del mensaje: cerrada no es un error.
+   */
+  private resolveFinalizeConflict(err: unknown) {
+    if (!this.workspaceService) {
+      this.isProcessing = false;
+      this.showFinalizeError(err);
+      return;
+    }
+    this.workspaceService.loadProtocol(this.protocolId).subscribe({
+      next: () => {
+        this.isProcessing = false;
+        if (this.isFinalized()) {
+          this.loadValidationData();
+        } else {
+          this.showFinalizeError(err);
+        }
+      },
+      error: () => {
+        this.isProcessing = false;
+        this.showFinalizeError(err);
+      },
+    });
+  }
+
+  private showFinalizeError(err: unknown) {
+    const msg = extractApiErrorMessage(err, 'Error al finalizar la recepción');
+    this.snackBar.open(`❌ ${msg}`, 'Cerrar', { duration: 5000 });
   }
 
   private reloadAfterFinalize() {

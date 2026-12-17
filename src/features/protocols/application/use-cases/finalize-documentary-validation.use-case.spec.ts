@@ -2,61 +2,47 @@ import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { FinalizeDocumentaryValidationUseCase } from './finalize-documentary-validation.use-case';
 import { IProtocolRepositoryPort } from '@domain/ports/IProtocolRepositoryPort';
-import { ValidateDocumentaryUseCase } from './validate-documentary.use-case';
 
 describe('FinalizeDocumentaryValidationUseCase', () => {
   let useCase: FinalizeDocumentaryValidationUseCase;
-  let mockRepo: jasmine.SpyObj<IProtocolRepositoryPort>;
-  let mockValidateDoc: jasmine.SpyObj<ValidateDocumentaryUseCase>;
+  let repo: jasmine.SpyObj<IProtocolRepositoryPort>;
 
   beforeEach(() => {
-    mockRepo = jasmine.createSpyObj('IProtocolRepositoryPort', ['verifyProtocol']);
-    mockValidateDoc = jasmine.createSpyObj('ValidateDocumentaryUseCase', ['execute']);
-    mockRepo.verifyProtocol.and.returnValue(of({ message: 'ok' }));
-    mockValidateDoc.execute.and.returnValue(of({ message: 'ok', ceishCode: 'CEISH-001' } as any));
+    repo = jasmine.createSpyObj('IProtocolRepositoryPort', [
+      'verifyProtocol',
+      'finalizeValidation',
+    ]);
+    repo.verifyProtocol.and.returnValue(of({ message: 'ok' }));
+    repo.finalizeValidation.and.returnValue(of({ message: 'ok' }));
 
     TestBed.configureTestingModule({
-      providers: [
-        FinalizeDocumentaryValidationUseCase,
-        { provide: IProtocolRepositoryPort, useValue: mockRepo },
-        { provide: ValidateDocumentaryUseCase, useValue: mockValidateDoc },
-      ],
+      providers: [{ provide: IProtocolRepositoryPort, useValue: repo }],
     });
 
     useCase = TestBed.inject(FinalizeDocumentaryValidationUseCase);
   });
 
-  it('should be created', () => {
-    expect(useCase).toBeTruthy();
-  });
-
-  it('should call verifyProtocol then finalizeValidation in sequence', (done) => {
-    useCase.execute('123', true, 'Todo correcto').subscribe({
+  it('cierra la recepción con una sola llamada a finalize, sin verify (E19)', (done) => {
+    useCase.execute('123').subscribe({
       next: (res) => {
-        expect(mockRepo.verifyProtocol).toHaveBeenCalledWith('123', true, 'Todo correcto');
-        expect(mockValidateDoc.execute).toHaveBeenCalledWith('123');
-        expect(res.ceishCode).toBe('CEISH-001');
+        expect(repo.finalizeValidation).toHaveBeenCalledOnceWith('123');
+        expect(repo.verifyProtocol).not.toHaveBeenCalled();
+        expect(res.message).toBe('ok');
         done();
       },
+      error: done.fail,
     });
   });
 
-  it('should not call finalizeValidation if verifyProtocol fails', (done) => {
-    mockRepo.verifyProtocol.and.returnValue(throwError(() => new Error('verify failed')));
+  it('entrega el error de finalize sin otra llamada', (done) => {
+    repo.finalizeValidation.and.returnValue(throwError(() => new Error('Fallo de prueba')));
 
-    useCase.execute('123', true, 'obs').subscribe({
-      error: (err) => {
-        expect(err.message).toBe('verify failed');
-        expect(mockValidateDoc.execute).not.toHaveBeenCalled();
-        done();
-      },
-    });
-  });
-
-  it('should pass isComplete=false for incomplete validations', (done) => {
-    useCase.execute('456', false, 'Faltan docs').subscribe({
-      next: () => {
-        expect(mockRepo.verifyProtocol).toHaveBeenCalledWith('456', false, 'Faltan docs');
+    useCase.execute('123').subscribe({
+      next: () => done.fail('no debía completar'),
+      error: (err: Error) => {
+        expect(err.message).toBe('Fallo de prueba');
+        expect(repo.finalizeValidation).toHaveBeenCalledTimes(1);
+        expect(repo.verifyProtocol).not.toHaveBeenCalled();
         done();
       },
     });
