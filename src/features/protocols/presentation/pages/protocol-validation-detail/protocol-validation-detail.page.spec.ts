@@ -1,8 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, provideRouter } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { ProtocolValidationDetailPage } from './protocol-validation-detail.page';
 import { LoadValidationDetailUseCase } from '../../../application/use-cases/load-validation-detail.use-case';
@@ -11,6 +14,11 @@ import { FinalizeDocumentaryValidationUseCase } from '../../../application/use-c
 import { DownloadProtocolDocumentUseCase } from '../../../application/use-cases/download-protocol-document.use-case';
 import { ProtocolWorkspaceService } from '../../../application/services/protocol-workspace.service';
 import { ValidationDetailResponse } from '@domain/entities/protocol.entity';
+import { IEvaluationRepositoryPort } from '@domain/ports/IEvaluationRepositoryPort';
+import { IProtocolRepositoryPort } from '@domain/ports/IProtocolRepositoryPort';
+import { ProtocolApiAdapter } from '@infrastructure/adapters/protocol-api.adapter';
+import { LoadActiveAssignmentsUseCase } from '@features/evaluations/application/load-active-assignments.use-case';
+import { ProtocolHeaderPort } from '../../../domain/protocol-header';
 import { RoleCode } from '@domain/value-objects/role.vo';
 import { S3StorageService } from '@infrastructure/services/s3-storage.service';
 import { AuthFacade } from '@features/auth/facades/auth.facade';
@@ -169,8 +177,9 @@ describe('ProtocolValidationDetailPage - solo lectura de la PRESIDENTE (F11 EP2)
         },
       ],
       globalStatus: {
-        isComplete: finalized,
-        status: finalized ? 'COMPLETO' : 'EN_REVISION_SECRETARIA',
+        // Como responde el backend: nunca refleja la recepción cerrada (TSK-F02-13).
+        isComplete: false,
+        status: 'PENDIENTE_SUBSANACION',
         hasMissingItems: !finalized,
         missingItemsList: GENERAL_OBSERVATIONS,
         submissionDeadline: null,
@@ -335,4 +344,226 @@ describe('ProtocolValidationDetailPage - solo lectura de la PRESIDENTE (F11 EP2)
       expect(el.querySelector(BANNER)).toBeNull();
     });
   });
+});
+
+/**
+ * F02 T02-12 (E18, criterios 21 a 24): la recepción está cerrada según el `receptionStatus` de
+ * `GET /protocols/:id`. Servicio del espacio, adaptador y caso de uso de carga reales sobre HTTP
+ * simulado; `validation-detail` responde como el backend de hoy: su estado nunca es el de la
+ * recepción (TSK-F02-13). Datos ficticios.
+ */
+describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () => {
+  const FINALIZAR = 'FINALIZAR REVISIÓN Y GENERAR CONSTANCIA';
+  const FINALIZADA = 'REVISIÓN FINALIZADA';
+  const CODIGO = 'CEISH-PRUEBA-009';
+
+  interface Escenario {
+    version: 1 | 2;
+    receptionStatus: string;
+    ceishCode: string | null;
+    rol?: RoleCode;
+  }
+
+  let http: HttpTestingController;
+  let finalize: jasmine.Spy;
+  let openDialog: jasmine.Spy;
+
+  const esProtocolo = (r: { method: string; url: string }) =>
+    r.method === 'GET' && r.url.endsWith('/protocols/9');
+  const esDetalle = (r: { method: string; url: string }) =>
+    r.method === 'GET' && r.url.endsWith('/reception/protocol/9/validation-detail');
+
+  const protocolBody = (e: Escenario) => ({
+    statusCode: 200,
+    message: 'Success',
+    data: {
+      id: 9,
+      ceishCode: e.ceishCode,
+      title: 'Estudio ficticio',
+      version: `${e.version}.0`,
+      receptionStatus: e.receptionStatus,
+      statusId: e.version === 2 ? 21 : null,
+    },
+  });
+
+  const detailBody = (e: Escenario) => ({
+    statusCode: 200,
+    message: 'Success',
+    data: {
+      header: {
+        id: 9,
+        ceishCode: e.ceishCode ?? 'TRÁMITE EN PROCESO',
+        title: 'Estudio ficticio',
+        submissionDate: '2026-12-10',
+        investigator: 'Usuario Prueba',
+        studyType: 'Observacional',
+      },
+      checklist: Array.from({ length: 12 }, (_, i) => ({
+        id: i + 1,
+        code: `DOC_${i + 1}`,
+        name: `Documento ${i + 1}`,
+        status: 'APROBADO',
+        observations: null,
+        attachedDocument: {
+          id: 100 + i,
+          fileName: `documento-${i + 1}.pdf`,
+          path: `protocols/9/documento-${i + 1}.pdf`,
+          isValidated: true,
+          uploadedAt: '2026-12-10',
+          pageCount: e.version === 2 ? 0 : 3,
+        },
+      })),
+      globalStatus: {
+        isComplete: false,
+        status: e.version === 2 ? 'EVALUACION_SUBSANACIONES' : 'PENDIENTE_SUBSANACION',
+        version: e.version,
+        hasMissingItems: false,
+        missingItemsList: null,
+        submissionDeadline: null,
+      },
+    },
+  });
+
+  async function render(e: Escenario) {
+    finalize = jasmine.createSpy('finalize').and.returnValue(of({ ceishCode: CODIGO }));
+    await TestBed.configureTestingModule({
+      imports: [ProtocolValidationDetailPage, NoopAnimationsModule],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        ProtocolWorkspaceService,
+        { provide: IProtocolRepositoryPort, useExisting: ProtocolApiAdapter },
+        { provide: IEvaluationRepositoryPort, useValue: {} },
+        { provide: ProtocolHeaderPort, useValue: { get: () => of(null) } },
+        { provide: LoadActiveAssignmentsUseCase, useValue: {} },
+        { provide: ActivatedRoute, useValue: { snapshot: { params: { id: '9' } }, parent: null } },
+        { provide: ValidateChecklistItemUseCase, useValue: {} },
+        { provide: FinalizeDocumentaryValidationUseCase, useValue: { execute: finalize } },
+        { provide: S3StorageService, useValue: {} },
+        { provide: ProtocoloService, useValue: {} },
+        {
+          provide: ActiveRoleFacade,
+          useValue: { activeRole: signal<RoleCode | null>(e.rol ?? 'SECRETARIA') },
+        },
+      ],
+    }).compileComponents();
+    http = TestBed.inject(HttpTestingController);
+    // El espacio pide el protocolo antes de mostrar la pestaña.
+    TestBed.inject(ProtocolWorkspaceService).loadProtocol('9').subscribe();
+    http.expectOne(esProtocolo).flush(protocolBody(e));
+
+    const fixture = TestBed.createComponent(ProtocolValidationDetailPage);
+    openDialog = spyOn(
+      (fixture.componentInstance as unknown as { dialog: MatDialog }).dialog,
+      'open',
+    ).and.returnValue({ afterClosed: () => of() } as unknown as ReturnType<MatDialog['open']>);
+    fixture.detectChanges();
+    http.expectOne(esDetalle).flush(detailBody(e));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const boton = () => el.querySelector<HTMLButtonElement>('.btn-finalize') as HTMLButtonElement;
+    return { fixture, el, boton };
+  }
+
+  afterEach(() => http.verify());
+
+  const V2_EN_REVISION: Escenario = {
+    version: 2,
+    receptionStatus: 'EN_REVISION_SECRETARIA',
+    ceishCode: CODIGO,
+  };
+
+  it('v2 con código CEISH, en revisión y 12/12 aprobados: botón habilitado para finalizar (21)', async () => {
+    const { el, boton } = await render(V2_EN_REVISION);
+
+    expect(el.textContent).toContain('12 /');
+    expect(boton().disabled).toBeFalse();
+    expect(boton().textContent).toContain(FINALIZAR);
+  });
+
+  it('v2: pulsar el botón llama a FinalizeDocumentaryValidationUseCase (21)', async () => {
+    const { boton } = await render(V2_EN_REVISION);
+
+    boton().click();
+
+    expect(finalize).toHaveBeenCalledOnceWith('9', true, '');
+    http.expectOne(esProtocolo);
+    http.expectOne(esDetalle);
+  });
+
+  it('v1 sin código y con todo revisado: botón habilitado (22)', async () => {
+    const { boton } = await render({
+      version: 1,
+      receptionStatus: 'EN_REVISION_SECRETARIA',
+      ceishCode: null,
+    });
+
+    expect(boton().disabled).toBeFalse();
+    expect(boton().textContent).toContain(FINALIZAR);
+  });
+
+  for (const version of [1, 2] as const) {
+    for (const receptionStatus of ['COMPLETO', 'INCOMPLETO', 'ARCHIVADO']) {
+      it(`v${version} con la recepción ${receptionStatus}: deshabilitado y «REVISIÓN FINALIZADA» (23)`, async () => {
+        const { boton } = await render({ version, receptionStatus, ceishCode: CODIGO });
+
+        expect(boton().disabled).toBeTrue();
+        expect(boton().textContent).toContain(FINALIZADA);
+      });
+    }
+  }
+
+  for (const escenario of [
+    V2_EN_REVISION,
+    { version: 1, receptionStatus: 'EN_REVISION_SECRETARIA', ceishCode: null } as Escenario,
+  ]) {
+    it(`v${escenario.version}: al finalizar recarga protocolo y detalle y queda cerrada (24)`, async () => {
+      const { fixture, el, boton } = await render(escenario);
+
+      boton().click();
+      const cerrado: Escenario = {
+        ...escenario,
+        receptionStatus: 'COMPLETO',
+        ceishCode: CODIGO,
+      };
+      http.expectOne(esProtocolo).flush(protocolBody(cerrado));
+      http.expectOne(esDetalle).flush(detailBody(cerrado));
+      fixture.detectChanges();
+
+      expect(openDialog).toHaveBeenCalledTimes(1);
+      expect(boton().disabled).toBeTrue();
+      expect(boton().textContent).toContain(FINALIZADA);
+      expect(el.querySelector('.btn-cert')).not.toBeNull();
+    });
+  }
+
+  it('si finalizar falla no recarga nada y el botón sigue habilitado', async () => {
+    const { fixture, boton } = await render(V2_EN_REVISION);
+    finalize.and.returnValue(throwError(() => new Error('Fallo de prueba')));
+
+    boton().click();
+    fixture.detectChanges();
+
+    http.expectNone(esProtocolo);
+    http.expectNone(esDetalle);
+    expect(boton().disabled).toBeFalse();
+  });
+
+  for (const [receptionStatus, visible] of [
+    ['COMPLETO', true],
+    ['INCOMPLETO', false],
+    ['EN_REVISION_SECRETARIA', false],
+  ] as const) {
+    it(`INVESTIGADOR en v2 ${receptionStatus}: ${visible ? 've' : 'no ve'} la descarga de la constancia (E18)`, async () => {
+      const { el } = await render({
+        version: 2,
+        receptionStatus,
+        ceishCode: CODIGO,
+        rol: 'INVESTIGADOR',
+      });
+
+      expect(!!el.querySelector('.btn-cert')).toBe(visible);
+    });
+  }
 });

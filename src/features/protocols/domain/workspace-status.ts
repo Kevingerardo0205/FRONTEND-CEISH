@@ -22,6 +22,13 @@ export function isAssignmentStatus(statusCode: string | null): boolean {
   return statusCode === 'COMPLETO';
 }
 
+const CLOSED_RECEPTION_STATUSES: readonly string[] = ['COMPLETO', 'INCOMPLETO', 'ARCHIVADO'];
+
+/** Recepción cerrada (F02 E18): por el `receptionStatus` de `GET /protocols/:id`. */
+export function isReceptionClosed(receptionStatus: string | null | undefined): boolean {
+  return !!receptionStatus && CLOSED_RECEPTION_STATUSES.includes(receptionStatus);
+}
+
 export const UNKNOWN_STATUS_LABEL = 'Estado no reconocido';
 
 /** Etiquetas del estado canónico (F10 D13). */
