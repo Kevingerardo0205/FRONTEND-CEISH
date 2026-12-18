@@ -9,6 +9,7 @@ import {
   PaginatedMeetings,
   PendingFollowUpReport,
   PendingProtocol,
+  RegistrarPronunciamientoDto,
 } from '@domain/entities/meeting.entity';
 
 export abstract class IMeetingRepositoryPort {
@@ -25,4 +26,10 @@ export abstract class IMeetingRepositoryPort {
   abstract downloadPdf(id: string): Observable<Blob>;
   /** GET /meetings/next (RF-ALR.f.7): la próxima reunión, o `null` si no hay ninguna. */
   abstract next(): Observable<NextMeeting | null>;
+  /** PATCH /follow-up/meetings/:convocatoriaId/informes/:convocatoriaProtocoloId/pronunciamiento (RF-15.3). */
+  abstract registrarPronunciamiento(
+    convocatoriaId: string,
+    convocatoriaProtocoloId: string,
+    dto: RegistrarPronunciamientoDto,
+  ): Observable<void>;
 }

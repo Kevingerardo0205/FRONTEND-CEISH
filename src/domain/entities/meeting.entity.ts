@@ -88,6 +88,21 @@ export type MeetingItemTipo = 'PROTOCOLO' | 'INFORME_SEGUIMIENTO';
 
 export const MEETING_ITEM_TIPOS: readonly MeetingItemTipo[] = ['PROTOCOLO', 'INFORME_SEGUIMIENTO'];
 
+/** Pronunciamiento del pleno sobre un informe de seguimiento (spec-003 RF-15.3). */
+export type PronunciamientoPleno = 'APROBADO' | 'OBSERVADO' | 'CIERRE_DEFINITIVO';
+
+export const PRONUNCIAMIENTOS_PLENO: readonly PronunciamientoPleno[] = [
+  'APROBADO',
+  'OBSERVADO',
+  'CIERRE_DEFINITIVO',
+];
+
+/** Cuerpo de PATCH …/pronunciamiento (TSK-016-SG09). Sin observaciones, la clave no se envía. */
+export interface RegistrarPronunciamientoDto {
+  pronunciamiento: PronunciamientoPleno;
+  observaciones?: string;
+}
+
 /**
  * Punto del orden del día en el detalle de una reunión (ordenado por `order` ASC).
  * En los protocolos, los campos de informe vienen en `null`. `tipoPuntoAgenda` no se modela
@@ -109,6 +124,12 @@ export interface MeetingProtocol {
   numeroSecuencia: number | null;
   /** `null` en PROTOCOLO, sin permiso o en respuestas anteriores a SG08e. */
   revisionesResumen: RevisionesResumen | null;
+  /** Id de la fila del orden del día (uuid, SG09b); `null` en respuestas anteriores. */
+  convocatoriaProtocoloId: string | null;
+  /** Pronunciamiento del pleno (SG09c); `null` sin pronunciamiento, en PROTOCOLO o en respuestas anteriores. */
+  pronunciamiento: PronunciamientoPleno | null;
+  fechaPronunciamiento: string | null;
+  observacionesPleno: string | null;
 }
 
 /** GET /meetings/:id */

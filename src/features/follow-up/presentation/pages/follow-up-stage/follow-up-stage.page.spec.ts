@@ -178,6 +178,7 @@ describe('FollowUpStagePage', () => {
         fechaEntrega: '2026-01-15',
         pronunciamiento: 'OBSERVADO',
         fechaPronunciamiento: '2026-01-20',
+        observacionesPleno: null,
       },
     };
     const agenda: AgendaProtocolo = { ...agendaFixture, hitos: [hitoObservado] };
@@ -200,6 +201,50 @@ describe('FollowUpStagePage', () => {
 
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('.hito-card__observacion')).not.toBeNull();
+    expect(el.querySelector('.hito-card__accion button')?.textContent?.trim()).toBe('Subir corrección');
+    expect(el.querySelector('.hito-card__observaciones')).toBeNull();
+  });
+
+  it('hito OBSERVADO: observaciones del pleno en el recuadro ámbar, nueva fecha límite y «Subir corrección» (F04-T03, D8)', async () => {
+    const hitoObservado: HitoSeguimiento = {
+      ...hitoBase,
+      estado: 'OBSERVADO',
+      // Nueva fecha límite que fija el backend al registrar OBSERVADO (spec-003 RF-15.3, decisión 76).
+      fechaVencimiento: '2027-01-29',
+      informe: {
+        id: 'inf-1',
+        tipoDocumento: 'INFORME_INICIO',
+        fechaEntrega: '2026-12-01',
+        pronunciamiento: 'OBSERVADO',
+        fechaPronunciamiento: '2026-12-17',
+        observacionesPleno: 'Falta el consentimiento firmado.',
+      },
+    };
+    const agenda: AgendaProtocolo = { ...agendaFixture, hitos: [hitoObservado] };
+
+    await TestBed.configureTestingModule({
+      imports: [FollowUpStagePage],
+      providers: [
+        { provide: ActivatedRoute, useValue: buildRoute() },
+        { provide: ActiveRoleFacade, useValue: makeActiveRoleFacade('INVESTIGADOR') },
+        { provide: ObtenerAgendaUseCase, useValue: { execute: () => of(agenda) } },
+        { provide: SubirInformeHitoUseCase, useClass: MockSubirInforme },
+        { provide: IAgendaFollowUpPort, useClass: MockPort },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(FollowUpStagePage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const recuadro = el.querySelector('.hito-card__observacion');
+    expect(recuadro?.textContent).toContain('Observado el 17/12/2026');
+    expect(recuadro?.querySelector('.hito-card__observaciones')?.textContent?.trim()).toBe(
+      'Observaciones del pleno: Falta el consentimiento firmado.',
+    );
+    expect(el.querySelector('.hito-card__fecha')?.textContent).toContain('29/01/2027');
     expect(el.querySelector('.hito-card__accion button')?.textContent?.trim()).toBe('Subir corrección');
   });
 

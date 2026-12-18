@@ -124,6 +124,36 @@ describe('FollowUpReportsPage (F12)', () => {
     );
   });
 
+  it('fila entregada: fechaEntregaRevision en hora de Ecuador (F04-T03, D17)', () => {
+    // El navegador de las pruebas corre en la zona del equipo (UTC-5, igual que Ecuador): además
+    // del valor se comprueba que el instante se formatea con timeZone America/Guayaquil.
+    const Original = Intl.DateTimeFormat;
+    const enEcuador = new Set<string>();
+    spyOn(Intl, 'DateTimeFormat').and.callFake(function (
+      locales?: string | string[],
+      options?: Intl.DateTimeFormatOptions,
+    ) {
+      const formato = new Original(locales, options);
+      const partes = formato.formatToParts.bind(formato);
+      formato.formatToParts = (fecha?: Date | number) => {
+        if (options?.timeZone === 'America/Guayaquil' && fecha !== undefined) {
+          enEcuador.add(new Date(fecha).toISOString());
+        }
+        return partes(fecha);
+      };
+      return formato;
+    } as typeof Intl.DateTimeFormat);
+    // 03:30 UTC del 17 = 22:30 del 16 en Ecuador
+    configurar(() =>
+      of([{ ...ASIGNACION_ENTREGADA, fechaEntregaRevision: '2026-12-17T03:30:00.000Z' }]),
+    );
+    const lectura = tarjeta(12).querySelector('[data-seccion="solo-lectura"]') as HTMLElement;
+    expect(lectura.querySelector('p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Revisión entregada el 16/12/2026, 22:30',
+    );
+    expect(enEcuador.has('2026-12-17T03:30:00.000Z')).toBeTrue();
+  });
+
   describe('descargas', () => {
     let pestana: { opener: unknown; location: { href: string }; close: jasmine.Spy };
 

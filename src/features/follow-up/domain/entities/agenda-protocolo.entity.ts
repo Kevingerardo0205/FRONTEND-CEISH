@@ -7,6 +7,8 @@ export interface InformeHito {
   readonly fechaEntrega: string;
   readonly pronunciamiento: CodigoPronunciamiento | null;
   readonly fechaPronunciamiento: string | null;
+  /** Observaciones del pleno sobre este informe (spec-003 v1.7.45, decisión 83; F06 spec-ui D8). */
+  readonly observacionesPleno: string | null;
 }
 
 export interface HitoSeguimiento {

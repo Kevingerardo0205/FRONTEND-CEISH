@@ -22,6 +22,7 @@ import {
   GENERIC_API_ERROR_MESSAGE,
 } from '@shared/utils/api-error-message.util';
 import { ResultadoDescarga, abrirEnPestana } from '@shared/utils/descarga-en-pestana.util';
+import { fechaHoraEcuador } from '@shared/utils/fecha-ecuador.util';
 
 import { AsignacionInformeSeguimiento } from '../../../domain/asignacion-informe.entity';
 import {
@@ -148,7 +149,7 @@ const MENSAJES_DESCARGA: Record<Exclude<ResultadoDescarga, 'abierta'>, string> =
                   <div class="informe-card__entregada" data-seccion="solo-lectura">
                     <p>
                       Revisión entregada el
-                      {{ a.fechaEntregaRevision | date: 'dd/MM/yyyy HH:mm' }}
+                      {{ fechaHoraEcuador(a.fechaEntregaRevision) }}
                     </p>
                     @if (a.recomendacion) {
                       <p>Recomendación: <strong>{{ labelRecomendacion(a.recomendacion) }}</strong></p>
@@ -340,6 +341,8 @@ export class FollowUpReportsPage implements OnInit {
   readonly recomendaciones = RECOMENDACIONES_REVISION;
   readonly labelTipoHito = labelTipoHito;
   readonly labelRecomendacion = labelRecomendacion;
+  /** Hora de Ecuador, sin depender de la zona del navegador (F12 spec-ui D7, v0.2). */
+  readonly fechaHoraEcuador = fechaHoraEcuador;
 
   ngOnInit(): void {
     this.cargar();

@@ -8,6 +8,8 @@ interface InformeHitoDto {
   fechaEntrega: string;
   pronunciamiento: string | null;
   fechaPronunciamiento: string | null;
+  /** Desde TSK-016-SG09b; ausente en un backend anterior. */
+  observacionesPleno?: string | null;
 }
 
 interface HitoSeguimientoDto {
@@ -62,6 +64,7 @@ export class FollowUpMapper {
       fechaEntrega: dto.fechaEntrega,
       pronunciamiento: (dto.pronunciamiento as CodigoPronunciamiento) ?? null,
       fechaPronunciamiento: dto.fechaPronunciamiento ?? null,
+      observacionesPleno: dto.observacionesPleno ?? null,
     };
   }
 }

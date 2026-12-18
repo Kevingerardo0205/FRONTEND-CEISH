@@ -91,6 +91,10 @@ const DETAIL_ENVELOPE = {
         numeroSecuencia: null,
         tipoPuntoAgenda: null,
         revisionesResumen: null,
+        convocatoriaProtocoloId: 'dddddddd-0000-4000-8000-000000000001',
+        pronunciamiento: null,
+        fechaPronunciamiento: null,
+        observacionesPleno: null,
       },
       {
         order: 2,
@@ -108,6 +112,10 @@ const DETAIL_ENVELOPE = {
         numeroSecuencia: null,
         tipoPuntoAgenda: null,
         revisionesResumen: null,
+        convocatoriaProtocoloId: 'dddddddd-0000-4000-8000-000000000002',
+        pronunciamiento: null,
+        fechaPronunciamiento: null,
+        observacionesPleno: null,
       },
       {
         order: 3,
@@ -125,6 +133,10 @@ const DETAIL_ENVELOPE = {
         numeroSecuencia: null,
         tipoPuntoAgenda: null,
         revisionesResumen: null,
+        convocatoriaProtocoloId: 'dddddddd-0000-4000-8000-000000000003',
+        pronunciamiento: null,
+        fechaPronunciamiento: null,
+        observacionesPleno: null,
       },
       {
         order: 4,
@@ -146,6 +158,10 @@ const DETAIL_ENVELOPE = {
           entregadas: 1,
           recomendaciones: { APROBADO: 0, OBSERVADO: 1, CIERRE_DEFINITIVO: 0 },
         },
+        convocatoriaProtocoloId: 'dddddddd-0000-4000-8000-000000000004',
+        pronunciamiento: 'OBSERVADO',
+        fechaPronunciamiento: '2026-12-17T15:00:00.000Z',
+        observacionesPleno: 'Falta el consentimiento firmado.',
       },
     ],
   },
@@ -271,6 +287,35 @@ describe('CONTRATO /api/evaluations/meetings', () => {
         entregadas: 1,
         recomendaciones: { APROBADO: 0, OBSERVADO: 1, CIERRE_DEFINITIVO: 0 },
       },
+    ]);
+  });
+
+  it('GET /meetings/:id: convocatoriaProtocoloId en cada ítem y el pronunciamiento en el informe (F04-T03, SG09b/SG09c)', () => {
+    let campos: unknown[] = [];
+    repo
+      .getById('aaaaaaaa-0000-4000-8000-000000000003')
+      .subscribe(
+        (d) =>
+          (campos = d.protocols.map((p) => [
+            p.convocatoriaProtocoloId,
+            p.pronunciamiento,
+            p.fechaPronunciamiento,
+            p.observacionesPleno,
+          ])),
+      );
+    httpMock
+      .expectOne('/api/evaluations/meetings/aaaaaaaa-0000-4000-8000-000000000003')
+      .flush(DETAIL_ENVELOPE);
+    expect(campos).toEqual([
+      ['dddddddd-0000-4000-8000-000000000001', null, null, null],
+      ['dddddddd-0000-4000-8000-000000000002', null, null, null],
+      ['dddddddd-0000-4000-8000-000000000003', null, null, null],
+      [
+        'dddddddd-0000-4000-8000-000000000004',
+        'OBSERVADO',
+        '2026-12-17T15:00:00.000Z',
+        'Falta el consentimiento firmado.',
+      ],
     ]);
   });
 

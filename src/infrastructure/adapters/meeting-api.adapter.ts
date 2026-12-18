@@ -16,6 +16,7 @@ import {
   PaginatedMeetings,
   PendingFollowUpReport,
   PendingProtocol,
+  RegistrarPronunciamientoDto,
 } from '@domain/entities/meeting.entity';
 import { ApiClientService } from '@infrastructure/api/api-client.service';
 import { ENDPOINTS } from '@infrastructure/api/endpoints.constant';
@@ -117,6 +118,28 @@ export class MeetingApiAdapter extends IMeetingRepositoryPort {
       toMeetingError(),
     );
   }
+
+  /**
+   * PATCH …/pronunciamiento (TSK-016-SG09). La respuesta 200 no se lee: la pantalla recarga el
+   * detalle. `observaciones` solo viaja si la pantalla la envía.
+   */
+  registrarPronunciamiento(
+    convocatoriaId: string,
+    convocatoriaProtocoloId: string,
+    dto: RegistrarPronunciamientoDto,
+  ): Observable<void> {
+    const body: RegistrarPronunciamientoDto = { pronunciamiento: dto.pronunciamiento };
+    if (dto.observaciones !== undefined) body.observaciones = dto.observaciones;
+    return this.apiClient
+      .patch<unknown>(
+        ENDPOINTS.FOLLOW_UP.PRONUNCIAMIENTO(convocatoriaId, convocatoriaProtocoloId),
+        body,
+      )
+      .pipe(
+        map(() => undefined),
+        toMeetingError(),
+      );
+  }
 }
 
 /**
@@ -173,6 +196,14 @@ export function normalizeMeetingError(err: unknown): Error {
     if (messages.length === 0) messages = [err.message];
   } else if (err instanceof Error) {
     messages = [err.message];
+  } else if (
+    isPlainObject(err) &&
+    typeof err['status'] === 'number' &&
+    typeof err['message'] === 'string'
+  ) {
+    // 409 del ErrorInterceptor: { type: 'CONCURRENCY_ERROR', status: 409, message } (F04 spec-ui §6.4).
+    status = err['status'];
+    messages = [err['message']];
   } else {
     messages = [String(err)];
   }

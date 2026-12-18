@@ -202,6 +202,10 @@ describe('MeetingMapper', () => {
           tipoHito: null,
           numeroSecuencia: null,
           revisionesResumen: null,
+          convocatoriaProtocoloId: null,
+          pronunciamiento: null,
+          fechaPronunciamiento: null,
+          observacionesPleno: null,
         },
         {
           order: 2,
@@ -218,6 +222,10 @@ describe('MeetingMapper', () => {
           tipoHito: null,
           numeroSecuencia: null,
           revisionesResumen: null,
+          convocatoriaProtocoloId: null,
+          pronunciamiento: null,
+          fechaPronunciamiento: null,
+          observacionesPleno: null,
         },
       ]);
     });
@@ -260,6 +268,10 @@ describe('MeetingMapper', () => {
           tipoHito: 'INFORME_AVANCE',
           numeroSecuencia: 2,
           revisionesResumen: null,
+          convocatoriaProtocoloId: null,
+          pronunciamiento: null,
+          fechaPronunciamiento: null,
+          observacionesPleno: null,
         },
       ]);
       expect(Object.keys(detail.protocols[0])).not.toContain('tipoPuntoAgenda');
@@ -329,6 +341,72 @@ describe('MeetingMapper', () => {
       expect((error as MeetingContractError).message).toContain(
         'data.protocols[0].revisionesResumen.entregadas',
       );
+    });
+
+    describe('pronunciamiento del pleno (F04-T03, TSK-016-SG09b/SG09c)', () => {
+      const CP_ID = '5d1f0c2e-7a3b-4c8d-9e0f-1a2b3c4d5e6f';
+      const PRONUNCIADO = {
+        ...INFORME_SG08E,
+        convocatoriaProtocoloId: CP_ID,
+        pronunciamiento: 'OBSERVADO',
+        fechaPronunciamiento: '2026-12-17T03:30:00.000Z',
+        observacionesPleno: 'Falta el consentimiento firmado.',
+      };
+
+      it('lee convocatoriaProtocoloId, pronunciamiento, fechaPronunciamiento y observacionesPleno', () => {
+        const detail = MeetingMapper.toDetail({ ...SUMMARY_WITH_PLACE, protocols: [PRONUNCIADO] });
+        expect(detail.protocols[0]).toEqual(
+          jasmine.objectContaining({
+            convocatoriaProtocoloId: CP_ID,
+            pronunciamiento: 'OBSERVADO',
+            fechaPronunciamiento: '2026-12-17T03:30:00.000Z',
+            observacionesPleno: 'Falta el consentimiento firmado.',
+          }),
+        );
+      });
+
+      it('informe sin pronunciamiento: id leído y los tres campos en null', () => {
+        const detail = MeetingMapper.toDetail({
+          ...SUMMARY_WITH_PLACE,
+          protocols: [
+            {
+              ...PRONUNCIADO,
+              pronunciamiento: null,
+              fechaPronunciamiento: null,
+              observacionesPleno: null,
+            },
+          ],
+        });
+        expect(detail.protocols[0].convocatoriaProtocoloId).toBe(CP_ID);
+        expect(detail.protocols[0].pronunciamiento).toBeNull();
+        expect(detail.protocols[0].fechaPronunciamiento).toBeNull();
+        expect(detail.protocols[0].observacionesPleno).toBeNull();
+      });
+
+      it('pronunciamiento fuera de los tres valores → MeetingContractError en la ruta del campo', () => {
+        expect(() =>
+          MeetingMapper.toDetail({
+            ...SUMMARY_WITH_PLACE,
+            protocols: [{ ...PRONUNCIADO, pronunciamiento: 'NO_VALIDO' }],
+          }),
+        ).toThrowMatching(
+          (e) =>
+            e instanceof MeetingContractError && e.path === 'data.protocols[0].pronunciamiento',
+        );
+      });
+
+      it('convocatoriaProtocoloId con otro tipo → MeetingContractError', () => {
+        expect(() =>
+          MeetingMapper.toDetail({
+            ...SUMMARY_WITH_PLACE,
+            protocols: [{ ...PRONUNCIADO, convocatoriaProtocoloId: 12 }],
+          }),
+        ).toThrowMatching(
+          (e) =>
+            e instanceof MeetingContractError &&
+            e.path === 'data.protocols[0].convocatoriaProtocoloId',
+        );
+      });
     });
 
     it('sin los campos de SG08b (respuesta anterior) los deja en null', () => {

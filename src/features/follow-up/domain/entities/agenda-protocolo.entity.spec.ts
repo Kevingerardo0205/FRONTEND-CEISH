@@ -31,6 +31,7 @@ describe('AgendaProtocolo (estructura)', () => {
     fechaEntrega: '2026-01-15',
     pronunciamiento: 'OBSERVADO',
     fechaPronunciamiento: '2026-01-20',
+    observacionesPleno: null,
   };
 
   const hito: HitoSeguimiento = {
