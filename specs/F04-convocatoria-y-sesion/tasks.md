@@ -12,7 +12,7 @@
 **Capa:** domain → infrastructure → presentation (sin archivos nuevos de código).
 **Rama:** `feat/pronunciamiento-informe-seguimiento`
 **Backend:** TSK-016-SG09, SG09b y SG09c (spec-003 v1.7.44 a v1.7.46, RF-15.3, decisiones 73 a 85).
-**Estado:** en curso.
+**Estado:** implementada en `654f728` (pendiente de revisión y merge). Resultados en §2.
 
 **Alcance:** formulario de pronunciamiento por informe de la Sección III con permiso
 `PLENO_RESULTADO_REGISTRAR` (D12), observaciones obligatorias en «Observado» (D13), diálogo de
@@ -90,6 +90,70 @@ sin errores en los archivos tocados; build prod exitoso; las 6 mutaciones detect
 ---
 
 ## §2 Resultados
+
+### F04-T03 · Totales (17/12/2026, dos rondas)
+
+| Verificación | Ronda 1 | Ronda 2 |
+|---|---|---|
+| `npx tsc -p tsconfig.app.json --noEmit` | 0 errores | 0 errores |
+| `npx tsc -p tsconfig.spec.json --noEmit` | 0 errores | 0 errores |
+| `npx ng test --watch=false --browsers=ChromeHeadless` | `TOTAL: 2140 SUCCESS` | `TOTAL: 2140 SUCCESS` |
+| `npx eslint --no-warn-ignored <18 archivos .ts tocados>` (incluye la regla de capas) | 0 errores, 0 avisos | 0 errores, 0 avisos |
+| `npx ng build --configuration production` | exitoso, 0 errores | exitoso, 0 errores |
+
+Línea base (Paso 0, `dev` `0dfb28f`): `TOTAL: 2113 SUCCESS` → +27 pruebas; tsc app y spec 0 errores;
+eslint de los mismos archivos sin salida; build exitoso. El build muestra 20 avisos, todos de
+módulos de terceros que no son ESM (`canvg`/`core-js`, `jspdf`); en la línea base no se contaron.
+Las dos rondas se repitieron después del ajuste de prettier (ver notas).
+
+### F04-T03 · Mutaciones
+
+Corridas sobre 12 specs (las 4 de reuniones de `src/infrastructure`, la de
+`calls-management`, las 6 de `src/features/follow-up` y la de F12; 208 pruebas) con
+`ng test --include=…`. Los nombres salen de
+las líneas `… FAILED` de la salida. Cada mutación se revirtió editando y `git diff --stat` volvió a
+`18 files changed, 919 insertions(+), 14 deletions(-)` (M1–M3), `920` (desde M4, por la prueba
+endurecida) y `972` (M6, tras agregar la comprobación de zona).
+
+| # | Mutación | Pruebas que fallan (nombre medido) | Tests |
+|---|---|---|---|
+| M1 | mapper: `convocatoriaProtocoloId: null` (no se lee) | MeetingMapper toDetail «pronunciamiento del pleno (F04-T03, TSK-016-SG09b/SG09c) lee convocatoriaProtocoloId, pronunciamiento, fechaPronunciamiento y observacionesPleno»; «… informe sin pronunciamiento: id leído y los tres campos en null»; «… convocatoriaProtocoloId con otro tipo → MeetingContractError»; CONTRATO «GET /meetings/:id: convocatoriaProtocoloId en cada ítem y el pronunciamiento en el informe (F04-T03, SG09b/SG09c)»; CONTRATO «GET /meetings/:id: protocolos en orden ASC, con nulos preservados» | 5 FAILED, 203 SUCCESS |
+| M2 | formulario a quien no tiene el permiso (`canRegisterPronunciamiento = computed(() => true)`) | CallsManagementPage «pronunciamiento del pleno (F04-T03) sin el permiso (Presidencia) no hay formulario: «Sin pronunciamiento»» | 1 FAILED, 207 SUCCESS |
+| M3 | «Observado» sin observaciones permitido (`faltanObservaciones` siempre `false`) | CallsManagementPage «… «Observado» sin observaciones (o solo espacios) no se puede enviar» | 1 FAILED, 207 SUCCESS |
+| M4 | envío sin confirmación (`onRegistrarPronunciamiento` llama a `onConfirmarPronunciamiento`) | CallsManagementPage «… pide confirmación antes del PATCH y, al confirmar, envía y recarga el detalle»; «… cancelar el diálogo no envía nada» | 2 FAILED, 206 SUCCESS |
+| M5 | F06 sin `observacionesPleno` (se quita el `@if` del recuadro ámbar) | FollowUpStagePage «hito OBSERVADO: observaciones del pleno en el recuadro ámbar, nueva fecha límite y «Subir corrección» (F04-T03, D8)» | 1 FAILED, 207 SUCCESS |
+| M6 | sin zona horaria: las 4 fechas con `DatePipe` `'dd/MM/yyyy, HH:mm'` (mismo formato, sin zona) | CallsManagementPage «fechas en hora de Ecuador (F04-T03, D17) lista: meetingDate en UTC del día siguiente sale con el día y la hora de Ecuador»; «… detalle: meetingDate y evalSubmissionDeadline en hora de Ecuador»; FollowUpReportsPage (F12) «fila entregada: fechaEntregaRevision en hora de Ecuador (F04-T03, D17)» | 3 FAILED, 205 SUCCESS |
+
+### F04-T03 · Notas
+
+- **M6 y la zona del equipo.** El navegador de las pruebas corre en la zona del equipo
+  (`SA Pacific Standard Time`, UTC-5, igual que Ecuador). Con solo la comprobación por valor, M6
+  no se detectó (`TOTAL: 56 SUCCESS` en las 2 specs de fechas); con `TZ=UTC` tampoco, porque
+  Chrome en Windows no toma esa variable (`TOTAL: 56 SUCCESS`). Se agregó a las tres pruebas de
+  fecha la comprobación que ya usa `fecha-ecuador.util.spec.ts`: espiar `Intl.DateTimeFormat` y
+  exigir que cada instante del fixture se formatee con `timeZone: 'America/Guayaquil'`. En M6
+  fallan solo esas comprobaciones (`Expected false to be true`); las de valor pasan en este equipo.
+  En un equipo con otra zona fallarían también las de valor.
+- **M4, primer intento:** la prueba «cancelar» no daba valor de retorno al spy de
+  `registrarPronunciamiento`; con la mutación, `undefined.subscribe` dejó a Karma desconectado
+  (`Executed 182 of 208 (2 FAILED) DISCONNECTED`). No se contó: se agregó
+  `repo.registrarPronunciamiento.and.returnValue(of(undefined))` al `setup` y se repitió.
+- M1–M5 se midieron antes de agregar la comprobación de zona y antes del ajuste de prettier; ni una
+  ni otro cambian la lógica de lo que esas mutaciones rompen.
+- **Prettier** (`--check --end-of-line auto`, por `core.autocrlf=true`): 6 archivos que en `dev`
+  cumplían y con esta tarea no (`follow-up.mapper.spec.ts`, `calls-management.page.ts` y su spec,
+  `meeting-api.adapter.ts`, `meeting-contract.spec.ts`, `meeting.mapper.ts`) se formatearon solo a
+  ellos (+18 líneas, solo saltos). Los otros 5 con aviso ya lo tenían en `dev` y no se formatearon:
+  `follow-up-reports.page.ts` y su spec, `follow-up.mapper.ts`, `follow-up-stage.page.ts` y su spec.
+- **D13 es más estricta que el backend:** spec-003 RF-15.3 acepta observaciones opcionales en los
+  tres casos; la obligación con «Observado» es de pantalla (decisión de la usuaria).
+- **`DatePipe` con `'America/Guayaquil'` no sirve** (spec-ui D17): Angular solo acepta desfases y con
+  un nombre IANA vuelve a la zona del navegador. Afecta a `resolution-stage.page.ts` (deuda en §3).
+- El `ErrorInterceptor` entrega el 409 como `{ type, status, message }`, que antes
+  `normalizeMeetingError` convertía en «[object Object]»; ahora se lee como `MeetingApiError` con
+  `status = 409` (prueba «lee el 409 que deja el ErrorInterceptor»).
+- Prueba de humo en el navegador contra el backend local: NO EJECUTADA.
+- El spec-ui se actualizó antes del código (commit de docs `bd21fdb`).
 
 ### F04-T02 (F04b) · Totales (16/12/2026, dos rondas)
 
