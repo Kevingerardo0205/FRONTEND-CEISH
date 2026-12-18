@@ -1,11 +1,40 @@
 # F04 · Convocatoria y sesión — tareas
 
-**Versión:** 0.2 · **Fecha:** 16/12/2026
-**Referencia:** `spec-ui.md` v0.2, `plan.md` v0.2.
+**Versión:** 0.3 · **Fecha:** 17/12/2026
+**Referencia:** `spec-ui.md` v0.3, `plan.md` v0.3.
 
 ---
 
 ## §1 Tareas activas
+
+### F04-T03 · Pronunciamiento del pleno sobre los informes de seguimiento
+
+**Capa:** domain → infrastructure → presentation (sin archivos nuevos de código).
+**Rama:** `feat/pronunciamiento-informe-seguimiento`
+**Backend:** TSK-016-SG09, SG09b y SG09c (spec-003 v1.7.44 a v1.7.46, RF-15.3, decisiones 73 a 85).
+**Estado:** en curso.
+
+**Alcance:** formulario de pronunciamiento por informe de la Sección III con permiso
+`PLENO_RESULTADO_REGISTRAR` (D12), observaciones obligatorias en «Observado» (D13), diálogo de
+confirmación (D14), `PATCH` por el port y el adapter con 409 en la fila y recarga (D15), chip del
+informe pronunciado (D16), fechas de la convocatoria y de F12 (`fechaEntregaRevision`) en hora de
+Ecuador (D17) y `observacionesPleno` en el recuadro ámbar de F06 (F06 spec-ui v0.3).
+
+**Archivos a editar:** los de `plan.md` §4.
+
+**Pruebas nuevas (mínimo):** el mapper lee `convocatoriaProtocoloId`, `pronunciamiento`,
+`fechaPronunciamiento` y `observacionesPleno`; formulario visible solo sin pronunciamiento y con el
+permiso; «Observado» sin observaciones no envía; confirmación antes del `PATCH`; 409 muestra el
+mensaje y recarga; informe pronunciado muestra el chip; F06 muestra las observaciones en el hito
+`OBSERVADO` (y la nueva fecha límite y el botón «Subir corrección»); las fechas de F12 y de la
+convocatoria salen en hora de Ecuador (fixture en UTC con día u hora distintos).
+
+**Mutaciones:** no mapear `convocatoriaProtocoloId`; mostrar el formulario a quien no tiene el
+permiso; permitir «Observado» sin observaciones; enviar sin confirmación; no mostrar
+`observacionesPleno` en F06; quitar la zona horaria.
+
+**Criterio de terminado:** `tsc --noEmit` (app y spec) sin errores; `ng test` 0 fallos; `npx eslint`
+sin errores en los archivos tocados; build prod exitoso; las 6 mutaciones detectadas. Dos rondas.
 
 ### F04-T02 (F04b) · Contadores de informes y resumen de revisiones
 
@@ -151,4 +180,5 @@ del adaptador durante M6).
 
 | Deuda | Acción |
 |---|---|
+| Fechas con hora sin zona fija fuera del alcance de F04-T03 (decisión D6 de la usuaria del 17/12/2026: no se tocan). Búsqueda del 17/12/2026: `rg "\| date:? ?'[^']*(HH\|hh\|short\|medium)" src --glob "*.ts"`. Pantallas con un instante y `DatePipe` sin zona: `ai-assistant-admin.page.ts:97` (`petUpdatedAt`), `amendment-list.page.ts:261` (`submittedAt`), `audit-logs.page.ts:131` (`timestamp`), `protocol-trail.page.ts:65` (`event.date`), `audit-feed.component.ts:59` (`timestamp`), `detalle-protocolo.page.ts:168` (`event.fecha`), `notifications-center.page.ts:77` y `:104` (`createdAt`), `protocol-validation-detail.page.ts:141` (`submissionDate`), `protocol-detail-tab.component.ts:197` y `:268`, `resolution-generator.page.ts:70` (`submissionDate`), `protocol-detail.page.ts:52` (`submissionDate`, solo fecha). Además, `resolution-stage.page.ts:166` y `:301` pasan `'America/Guayaquil'` al `DatePipe`, que Angular ignora en silencio (solo acepta desfases como `-0500`; ver spec-ui D17), y `calls-management.page.ts` `nextSessionLabel` usa `toLocaleDateString` sin zona. La búsqueda da más pantallas que las 7 del Paso 0 de la usuaria; no se pudo cotejar cuáles eran esas 7. | Tarea aparte: `fechaHoraEcuador`/`fechaEcuador` en cada una, con prueba de un instante UTC de otro día u hora. |
 | ~~`TipoHito` duplicado: `src/domain/entities/meeting.entity.ts` y `src/features/follow-up/domain/value-objects/tipo-hito.vo.ts` (también la etiqueta: `labelTipoHito`).~~ | **Cerrada por F12-T01** (16/12/2026): `TipoHito`, `TIPOS_HITO` y `labelTipoHito` viven en `src/domain/value-objects/tipo-hito.vo.ts`; `meeting.entity.ts` y F06 los importan de allí (`specs/F12-seguimiento-evaluador/plan.md` §1). |

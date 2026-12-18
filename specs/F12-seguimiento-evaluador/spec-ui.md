@@ -1,7 +1,10 @@
 # F12 · Seguimiento: bandeja de informes del evaluador — spec-ui
 
-**Versión:** 0.1 · **Fecha:** 16/12/2026 · **Rama:** `feat/F12-bandeja-informes-evaluador`
+**Versión:** 0.2 · **Fecha:** 17/12/2026 · **Rama:** `feat/pronunciamiento-informe-seguimiento`
 **Historial:**
+- 0.2 (17/12/2026, F04-T03) `fechaEntregaRevision` en hora de America/Guayaquil (D7). Decisión
+  D6 de la usuaria del 17/12/2026; las demás pantallas con la misma deuda quedan en
+  `specs/F04-convocatoria-y-sesion/tasks.md` §3.
 - 0.1 (16/12/2026) primer borrador desde el Paso 0 de F12-T01 (frontend `dev` `8fcca36`; backend
   leído en solo lectura: `evaluations.controller.ts`, `evaluation.typeorm.repository.ts`
   `findFollowUpAssignmentsByEvaluatorId`, `storage-key-access.policy.ts`; decisiones de la usuaria
@@ -44,7 +47,7 @@ bandeja actual `/dashboard/evaluations/list` (D2).
 | D4 | «Descargar informe del investigador» usa `rutaInformeInvestigador` con `POST /storage/download-url` y abre la URL en una pestaña nueva (`abrirEnPestana`). La lectura de la clave `INFORME_SEGUIMIENTO` por el revisor ya la permite el backend (RF-15.2 v1.7.37, «Almacenamiento»). |
 | D5 | «Descargar mi Anexo 19» usa `rutaInformePdf` con `POST /storage/download-url`; solo en las filas entregadas (P3). |
 | D6 | Fila con `entregado = false`: formulario con recomendación (`APROBADO`, `OBSERVADO`, `CIERRE_DEFINITIVO`), observaciones y PDF. Las observaciones son obligatorias con `OBSERVADO` o `CIERRE_DEFINITIVO` (regla de RF-15.2 v1.7.38, Paso 2); el PDF se valida con `validarArchivoInforme` (PDF, ≤ 10 MB). Flujo: `upload-url` → `PUT` a S3 con progreso → `submit`. Tras el éxito se recarga la bandeja. |
-| D7 | Fila con `entregado = true`: solo lectura, sin formulario: «Revisión entregada el {fechaEntregaRevision}», la recomendación y «Descargar mi Anexo 19». |
+| D7 | Fila con `entregado = true`: solo lectura, sin formulario: «Revisión entregada el {fechaEntregaRevision}», la recomendación y «Descargar mi Anexo 19». Desde 0.2, `fechaEntregaRevision` en hora de Ecuador con `fechaHoraEcuador` (`dd/MM/yyyy, HH:mm`), no con `DatePipe` sin zona. |
 | D8 | Contrato: el mapper rechaza (error de contrato → `ErrorState`) una fila sin `rutaInformeInvestigador` de texto no vacío o con `tipoHito` fuera de `TIPOS_HITO`. Hasta que TSK-016-SG08f llegue a `dev` del backend, la pantalla muestra el error de carga y el enlace de la bandeja queda sin cifra. |
 | D9 | Errores del backend (400, 404, 409) se muestran con `role="alert"` en la tarjeta, por interpolación (`extractApiErrorMessage`); el botón vuelve a habilitarse. |
 

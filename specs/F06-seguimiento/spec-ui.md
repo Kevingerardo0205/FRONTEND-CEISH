@@ -1,7 +1,11 @@
 # F06 · Seguimiento: agenda del investigador — spec-ui
 
-**Versión:** 0.2 · **Fecha:** 15/12/2026 · **Rama:** `feat/F06-seguimiento-investigador`
+**Versión:** 0.3 · **Fecha:** 17/12/2026 · **Rama:** `feat/pronunciamiento-informe-seguimiento`
 **Historial:**
+- 0.3 (17/12/2026, F04-T03) observaciones del pleno en el recuadro ámbar: el backend las devuelve
+  en `informe.observacionesPleno` de `GET …/schedule` (spec-003 v1.7.45, decisión 83, TSK-016-SG09b).
+  Se corrige el nombre provisional `pronunciamientoTexto` de §8 por el del backend. Decisión D5 de
+  la usuaria del 17/12/2026.
 - 0.1 (14/12/2026) primer borrador desde el Paso 0 de F06-T01 (frontend `dev` `1cec323`; contrato
   del backend del prompt de la usuaria, no verificado en el repo; decisiones de la usuaria
   del 14/12/2026 D1–D7).
@@ -30,7 +34,8 @@ Ver la agenda de entregables de un protocolo aprobado y subir el informe de cada
 **No incluye:**
 - Botón "Subir" para la SECRETARIA ni la PRESIDENCIA (D3).
 - Eventos adversos ni renovaciones.
-- Texto del motivo de observación (llega con SG09, ver §8).
+- ~~Texto del motivo de observación (llega con SG09, ver §8).~~ Desde 0.3 se muestra
+  `observacionesPleno` (D8).
 
 ---
 
@@ -45,6 +50,7 @@ Ver la agenda de entregables de un protocolo aprobado y subir el informe de cada
 | D5 | Tras una subida exitosa, la página recarga la agenda completa. El hito pasa a `PRESENTADO` ("En revisión"). No hay estado de "éxito" intermedio; el cambio lo confirma la recarga. |
 | D6 | Errores 409 del backend (`hito vencido`, `ya hay un informe en revisión`, `hito cerrado`) y errores de validación (PDF, tamaño) se muestran con `role="alert"` en la tarjeta del hito. Los botones vuelven a habilitarse tras el error. |
 | D7 | Quitar `'SEGUIMIENTO'` de `UNAVAILABLE_STAGE_CODES` en `workspace-stage-state.vo.ts` para que la barra de etapas muestre "Seguimiento" como `EN_CURSO` cuando el protocolo está en esa etapa. `'RENOVACION'` queda en la lista. |
+| D8 | (0.3) `informe.observacionesPleno` (`string \| null`; ausente en un backend anterior a SG09b → `null`). En el recuadro ámbar de D2, debajo de `Observado el {fechaPronunciamiento}`, va `Observaciones del pleno: {observacionesPleno}` si no es `null`. La nueva fecha límite es la `fechaVencimiento` del hito, que el backend ya actualiza (spec-003 RF-15.3, decisión 76); la pantalla no la calcula. |
 
 ---
 
@@ -66,7 +72,8 @@ vence el `fechaVencimientoAprobacion`.
 - **Chip de estado** y texto de `diasRestantes` (§3.2).
 - **Recuadro ámbar de observación** (D2): solo si `estado = OBSERVADO` e
   `informe.pronunciamiento = 'OBSERVADO'`.
-  Contenido: `Observado el {fechaPronunciamiento}`.
+  Contenido: `Observado el {fechaPronunciamiento}` y, desde 0.3, `Observaciones del pleno:
+  {observacionesPleno}` si no es `null` (D8).
 - **Botón** `Subir` / `Subir corrección` (D3): solo con rol `INVESTIGADOR` y
   `esSubible(estado)`.
   - Durante la subida: barra de progreso `role="progressbar"` + botón deshabilitado "Subiendo…"
@@ -139,7 +146,8 @@ Errores 409: `El hito está vencido y no admite nuevas entregas.`,
 3. **F06-3:** El botón "Subir"/"Subir corrección" solo debe mostrarse cuando el rol activo es
    `INVESTIGADOR` y `esSubible(estado)` es `true` (`PENDIENTE` o `OBSERVADO`).
 4. **F06-4:** Con estado `OBSERVADO` y `pronunciamiento = 'OBSERVADO'`, debe mostrarse el
-   recuadro ámbar con la fecha de pronunciamiento.
+   recuadro ámbar con la fecha de pronunciamiento y, desde 0.3, las observaciones del pleno si
+   las hay (D8).
 5. **F06-5:** La subida debe validar PDF y ≤ 10 MB antes de llamar al backend; un archivo inválido
    no hace ninguna petición.
 6. **F06-6:** Durante la subida, la tarjeta del hito debe mostrar una barra de progreso
@@ -154,8 +162,9 @@ Errores 409: `El hito está vencido y no admite nuevas entregas.`,
 
 ## 8. Pendientes
 
-- SG09 (texto del motivo de observación): cuando llegue, `InformeHito.pronunciamientoTexto`
-  se agrega al recuadro ámbar de D2.
+- ~~SG09 (texto del motivo de observación): cuando llegue, `InformeHito.pronunciamientoTexto`
+  se agrega al recuadro ámbar de D2.~~ Cerrado en 0.3 (F04-T03): el campo es
+  `InformeHito.observacionesPleno`, el nombre del backend (D8).
 - Decidir si la SECRETARIA puede subir como apoyo (hoy no entra, D3).
 - Registrar las reglas de negocio de seguimiento en spec-003 HU-003 del backend
   (README §3, regla 1) cuando se escriba ese spec.
