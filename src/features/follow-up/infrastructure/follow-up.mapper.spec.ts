@@ -1,5 +1,13 @@
 import { AgendaProtocoloDto, FollowUpMapper } from './follow-up.mapper';
 
+const INFORME_OBSERVADO = {
+  id: 'inf-1',
+  tipoDocumento: 'ANEXO_18',
+  fechaEntrega: '2026-08-28',
+  pronunciamiento: 'OBSERVADO',
+  fechaPronunciamiento: '2026-09-05',
+};
+
 const dtoBase: AgendaProtocoloDto = {
   protocolId: 'proto-1',
   codigoCeish: 'CEISH-2026-001',
@@ -24,13 +32,7 @@ const dtoBase: AgendaProtocoloDto = {
       fechaVencimiento: '2026-09-01',
       estado: 'OBSERVADO',
       diasRestantes: -2,
-      informe: {
-        id: 'inf-1',
-        tipoDocumento: 'ANEXO_18',
-        fechaEntrega: '2026-08-28',
-        pronunciamiento: 'OBSERVADO',
-        fechaPronunciamiento: '2026-09-05',
-      },
+      informe: INFORME_OBSERVADO,
     },
   ],
 };
@@ -60,6 +62,35 @@ describe('FollowUpMapper.toAgendaProtocolo', () => {
     const agenda = FollowUpMapper.toAgendaProtocolo(dtoBase);
     expect(agenda.hitos[1].informe?.pronunciamiento).toBe('OBSERVADO');
     expect(agenda.hitos[1].informe?.fechaPronunciamiento).toBe('2026-09-05');
+  });
+
+  it('lee observacionesPleno del informe (F04-T03, spec-003 v1.7.45 decisión 83)', () => {
+    const dto: AgendaProtocoloDto = {
+      ...dtoBase,
+      hitos: [
+        {
+          ...dtoBase.hitos[1],
+          informe: {
+            ...INFORME_OBSERVADO,
+            observacionesPleno: 'Falta el consentimiento firmado.',
+          },
+        },
+      ],
+    };
+    const agenda = FollowUpMapper.toAgendaProtocolo(dto);
+    expect(agenda.hitos[0].informe?.observacionesPleno).toBe('Falta el consentimiento firmado.');
+  });
+
+  it('observacionesPleno ausente (backend anterior a SG09b) o null → null', () => {
+    const agenda = FollowUpMapper.toAgendaProtocolo(dtoBase);
+    expect(agenda.hitos[1].informe?.observacionesPleno).toBeNull();
+    const conNull: AgendaProtocoloDto = {
+      ...dtoBase,
+      hitos: [{ ...dtoBase.hitos[1], informe: { ...INFORME_OBSERVADO, observacionesPleno: null } }],
+    };
+    expect(
+      FollowUpMapper.toAgendaProtocolo(conNull).hitos[0].informe?.observacionesPleno,
+    ).toBeNull();
   });
 
   it('codigoCeish null del dto queda como null en la entidad', () => {

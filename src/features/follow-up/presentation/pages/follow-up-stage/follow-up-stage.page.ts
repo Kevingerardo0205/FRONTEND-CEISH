@@ -99,6 +99,11 @@ interface EstadoSubida {
                     <span>
                       Observado el {{ hito.informe!.fechaPronunciamiento | date: 'dd/MM/yyyy' }}
                     </span>
+                    @if (hito.informe!.observacionesPleno; as observaciones) {
+                      <p class="hito-card__observaciones">
+                        Observaciones del pleno: {{ observaciones }}
+                      </p>
+                    }
                   </div>
                 }
 
@@ -176,6 +181,7 @@ interface EstadoSubida {
     .hito-card__fecha { margin: 0 0 0.25rem; font-size: 0.875rem; }
     .hito-card__dias { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--c-text-2, #666); }
     .hito-card__entrega { margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--c-text-2, #666); }
+    .hito-card__observaciones { margin: 0.25rem 0 0; white-space: pre-line; }
     .hito-card__observacion { margin: 0.5rem 0; padding: 0.5rem 0.75rem; background: var(--c-warning-bg, #fffbeb); border: 1px solid var(--c-warning-border, #fcd34d); border-radius: var(--radius-sm, 0.25rem); font-size: 0.875rem; color: var(--c-warning-text, #92400e); }
     .hito-card__accion { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
     .hito-card__progreso { display: flex; flex-direction: column; gap: 0.25rem; }

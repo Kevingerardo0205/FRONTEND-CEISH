@@ -29,9 +29,41 @@ import {
   PaginationMeta,
   PendingFollowUpReport,
   PendingProtocol,
+  PronunciamientoPleno,
+  PRONUNCIAMIENTOS_PLENO,
+  RegistrarPronunciamientoDto,
 } from '@domain/entities/meeting.entity';
+import { AuthFacade } from '@features/auth/facades/auth.facade';
+import { DialogComponent } from '@shared/ui/dialog/dialog.component';
+import { StatusChipComponent, StatusTone } from '@shared/ui/status-chip/status-chip.component';
+import { fechaHoraEcuador } from '@shared/utils/fecha-ecuador.util';
 
 const PAGE_SIZE = 10;
+
+/** F04 spec-ui D12 y D16. */
+const PRONUNCIAMIENTO_LABEL: Record<PronunciamientoPleno, string> = {
+  APROBADO: 'Aprobado',
+  OBSERVADO: 'Observado',
+  CIERRE_DEFINITIVO: 'Cierre definitivo',
+};
+
+const PRONUNCIAMIENTO_TONE: Record<PronunciamientoPleno, StatusTone> = {
+  APROBADO: 'verde',
+  OBSERVADO: 'ambar',
+  CIERRE_DEFINITIVO: 'gris',
+};
+
+interface PronunciamientoDraft {
+  readonly valor: PronunciamientoPleno | null;
+  readonly observaciones: string;
+}
+
+const DRAFT_VACIO: PronunciamientoDraft = { valor: null, observaciones: '' };
+
+interface PendingPronunciamiento {
+  readonly item: MeetingProtocol;
+  readonly dto: RegistrarPronunciamientoDto;
+}
 
 const ERROR_TEXT: Record<MeetingErrorCode, string> = {
   VERSIONES_DUPLICADAS: 'Hay versiones de protocolo repetidas en la selección.',
@@ -85,6 +117,8 @@ function isoToLocalInput(iso: string): string {
     MatTooltipModule,
     MatSnackBarModule,
     MatCheckboxModule,
+    DialogComponent,
+    StatusChipComponent,
   ],
   template: `
     <div class="minimal-page animate-fade-in">
@@ -438,11 +472,13 @@ function isoToLocalInput(iso: string): string {
         </div>
         <p class="paper-paragraph">
           {{ detail.sessionType }} ·
-          {{ detail.meetingDate ? (detail.meetingDate | date: 'dd/MM/yyyy HH:mm') : 'Sin fecha' }} ·
-          {{ detail.place?.name || 'Sin lugar asignado' }} · Estado: {{ detail.status }}
-          <span *ngIf="detail.evalSubmissionDeadline">
+          <span data-testid="detail-meeting-date">{{
+            fechaHoraEcuador(detail.meetingDate) ?? 'Sin fecha'
+          }}</span>
+          · {{ detail.place?.name || 'Sin lugar asignado' }} · Estado: {{ detail.status }}
+          <span *ngIf="detail.evalSubmissionDeadline" data-testid="detail-eval-deadline">
             · Entrega de evaluaciones:
-            {{ detail.evalSubmissionDeadline | date: 'dd/MM/yyyy HH:mm' }}</span
+            {{ fechaHoraEcuador(detail.evalSubmissionDeadline) }}</span
           >
         </p>
         <div class="panel-section-title">II. Protocolos de investigación</div>
@@ -483,6 +519,7 @@ function isoToLocalInput(iso: string): string {
                 <th *ngIf="showReviewsColumn()" data-testid="detail-reports-reviews-header">
                   Revisiones
                 </th>
+                <th>Pronunciamiento</th>
               </tr>
             </thead>
             <tbody>
@@ -495,10 +532,113 @@ function isoToLocalInput(iso: string): string {
                 <td *ngIf="showReviewsColumn()" data-testid="detail-report-reviews">
                   {{ reviewsLabel(r) }}
                 </td>
+                <td data-testid="detail-report-pronunciamiento">
+                  <ng-container *ngIf="r.pronunciamiento as p; else sinPronunciamiento">
+                    <app-status-chip
+                      data-testid="pronunciamiento-chip"
+                      [tone]="pronunciamientoTone(p)"
+                      [label]="pronunciamientoChipLabel(r)"
+                      [partir]="true"
+                    />
+                    <p
+                      *ngIf="r.observacionesPleno"
+                      class="pron-observaciones"
+                      data-testid="pronunciamiento-observaciones"
+                    >
+                      Observaciones: {{ r.observacionesPleno }}
+                    </p>
+                  </ng-container>
+                  <ng-template #sinPronunciamiento>
+                    <div
+                      *ngIf="
+                        canRegisterPronunciamiento() && r.convocatoriaProtocoloId as cpId;
+                        else soloLectura
+                      "
+                      class="pron-form"
+                      data-testid="pronunciamiento-form"
+                    >
+                      <div class="pron-opciones" role="radiogroup" aria-label="Pronunciamiento">
+                        <label *ngFor="let v of pronunciamientos" class="pron-opcion">
+                          <input
+                            type="radio"
+                            [name]="'pron-' + cpId"
+                            [value]="v"
+                            [checked]="draftFor(cpId).valor === v"
+                            (change)="setPronunciamientoValor(cpId, v)"
+                          />
+                          {{ pronunciamientoLabel(v) }}
+                        </label>
+                      </div>
+                      <label class="minimal-label" [attr.for]="'pron-obs-' + cpId">
+                        {{
+                          draftFor(cpId).valor === 'OBSERVADO'
+                            ? 'Observaciones (obligatorias)'
+                            : 'Observaciones (opcionales)'
+                        }}
+                      </label>
+                      <textarea
+                        class="minimal-input"
+                        rows="2"
+                        [id]="'pron-obs-' + cpId"
+                        [value]="draftFor(cpId).observaciones"
+                        (input)="setPronunciamientoObs(cpId, $any($event.target).value)"
+                      ></textarea>
+                      <p
+                        *ngIf="faltanObservaciones(cpId)"
+                        class="pron-aviso"
+                        data-testid="pronunciamiento-aviso"
+                      >
+                        Con «Observado» las observaciones son obligatorias.
+                      </p>
+                      <button
+                        type="button"
+                        class="btn-minimal-primary"
+                        data-testid="pronunciamiento-registrar"
+                        [disabled]="!puedeRegistrar(cpId)"
+                        (click)="onRegistrarPronunciamiento(r)"
+                      >
+                        Registrar
+                      </button>
+                    </div>
+                    <ng-template #soloLectura>
+                      <span class="text-muted" data-testid="pronunciamiento-pendiente"
+                        >Sin pronunciamiento</span
+                      >
+                    </ng-template>
+                  </ng-template>
+                  <p
+                    *ngIf="
+                      r.convocatoriaProtocoloId &&
+                      pronunciamientoErrors().get(r.convocatoriaProtocoloId) as msg
+                    "
+                    class="pron-error"
+                    role="alert"
+                    data-testid="pronunciamiento-error"
+                  >
+                    {{ msg }}
+                  </p>
+                </td>
               </tr>
             </tbody>
           </table>
         </ng-container>
+
+        <app-dialog
+          heading="Registrar pronunciamiento"
+          confirmLabel="Confirmar"
+          [open]="pendingPronunciamiento() !== null"
+          [confirmDisabled]="isRegisteringPronunciamiento()"
+          (closed)="pendingPronunciamiento.set(null)"
+          (confirmed)="onConfirmarPronunciamiento()"
+        >
+          <p data-testid="pronunciamiento-confirmacion">
+            El pronunciamiento no se puede cambiar una vez registrado.
+          </p>
+          <p *ngIf="pendingPronunciamiento() as pend">
+            {{ pend.item.ceishCode || 'Sin código' }} · {{ itemReportLabel(pend.item) }}:
+            <strong>{{ pronunciamientoLabel(pend.dto.pronunciamiento) }}</strong>
+          </p>
+        </app-dialog>
       </section>
 
       <!-- TABLA MINIMALISTA DE CONVOCATORIAS -->
@@ -523,8 +663,8 @@ function isoToLocalInput(iso: string): string {
                   {{ c.sessionType }}
                 </span>
               </td>
-              <td>
-                {{ c.meetingDate ? (c.meetingDate | date: 'dd/MM/yyyy HH:mm') : 'Sin fecha' }}
+              <td data-testid="list-meeting-date">
+                {{ fechaHoraEcuador(c.meetingDate) ?? 'Sin fecha' }}
               </td>
               <td class="text-secondary">{{ c.place?.name || 'Sin lugar asignado' }}</td>
               <td>{{ c.status }}</td>
@@ -910,6 +1050,38 @@ function isoToLocalInput(iso: string): string {
           border: 1px solid #fde68a;
         }
       }
+      .pron-form {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+        min-width: 14rem;
+      }
+      .pron-opciones {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 0.9rem;
+        font-size: 0.85rem;
+      }
+      .pron-opcion {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+      }
+      .pron-aviso {
+        margin: 0;
+        font-size: 0.8rem;
+        color: #92400e;
+      }
+      .pron-observaciones {
+        margin: 0.35rem 0 0;
+        font-size: 0.85rem;
+        white-space: pre-line;
+      }
+      .pron-error {
+        margin: 0.35rem 0 0;
+        font-size: 0.85rem;
+        color: #991b1b;
+      }
       .minimal-pagination {
         display: flex;
         align-items: center;
@@ -926,6 +1098,23 @@ export class CallsManagementPage implements OnInit {
   private snackBar = inject(MatSnackBar);
   private fb = inject(FormBuilder);
   private destroyRef = inject(DestroyRef);
+  private authFacade = inject(AuthFacade);
+
+  /** Hora de Ecuador en la lista y el detalle (F04 spec-ui D17). */
+  readonly fechaHoraEcuador = fechaHoraEcuador;
+  readonly pronunciamientos = PRONUNCIAMIENTOS_PLENO;
+
+  /** Formulario de pronunciamiento solo con PLENO_RESULTADO_REGISTRAR (F04 spec-ui D12). */
+  readonly canRegisterPronunciamiento = computed(() =>
+    this.authFacade.hasPermission('PLENO_RESULTADO_REGISTRAR'),
+  );
+  /** Borradores por `convocatoriaProtocoloId`. */
+  readonly pronunciamientoDrafts = signal<ReadonlyMap<string, PronunciamientoDraft>>(new Map());
+  /** Mensajes de error por `convocatoriaProtocoloId` (F04 spec-ui D15). */
+  readonly pronunciamientoErrors = signal<ReadonlyMap<string, string>>(new Map());
+  /** Pronunciamiento a la espera del diálogo de confirmación (D14). */
+  readonly pendingPronunciamiento = signal<PendingPronunciamiento | null>(null);
+  readonly isRegisteringPronunciamiento = signal(false);
 
   showCreateForm = signal(false);
   isSubmitting = signal(false);
@@ -1099,6 +1288,117 @@ export class CallsManagementPage implements OnInit {
     ];
     for (const [n, label] of recs) if (n > 0) parts.push(`${n} ${label}`);
     return parts.join(' · ');
+  }
+
+  pronunciamientoLabel(p: PronunciamientoPleno): string {
+    return PRONUNCIAMIENTO_LABEL[p];
+  }
+
+  pronunciamientoTone(p: PronunciamientoPleno): StatusTone {
+    return PRONUNCIAMIENTO_TONE[p];
+  }
+
+  /** «Observado · 17/12/2026, 10:30» en hora de Ecuador (F04 spec-ui D16). */
+  pronunciamientoChipLabel(item: MeetingProtocol): string {
+    if (item.pronunciamiento === null) return '';
+    const fecha = fechaHoraEcuador(item.fechaPronunciamiento);
+    const label = PRONUNCIAMIENTO_LABEL[item.pronunciamiento];
+    return fecha ? `${label} · ${fecha}` : label;
+  }
+
+  draftFor(cpId: string): PronunciamientoDraft {
+    return this.pronunciamientoDrafts().get(cpId) ?? DRAFT_VACIO;
+  }
+
+  setPronunciamientoValor(cpId: string, valor: PronunciamientoPleno) {
+    this.updateDraft(cpId, { valor });
+  }
+
+  setPronunciamientoObs(cpId: string, observaciones: string) {
+    this.updateDraft(cpId, { observaciones });
+  }
+
+  /** «Observado» sin observaciones (D13). */
+  faltanObservaciones(cpId: string): boolean {
+    const d = this.draftFor(cpId);
+    return d.valor === 'OBSERVADO' && d.observaciones.trim() === '';
+  }
+
+  puedeRegistrar(cpId: string): boolean {
+    return (
+      this.draftFor(cpId).valor !== null &&
+      !this.faltanObservaciones(cpId) &&
+      !this.isRegisteringPronunciamiento()
+    );
+  }
+
+  /** Abre la confirmación (D14); el PATCH sale solo desde `onConfirmarPronunciamiento`. */
+  onRegistrarPronunciamiento(item: MeetingProtocol) {
+    const cpId = item.convocatoriaProtocoloId;
+    if (cpId === null || !this.canRegisterPronunciamiento() || !this.puedeRegistrar(cpId)) return;
+    const draft = this.draftFor(cpId);
+    if (draft.valor === null) return;
+    const dto: RegistrarPronunciamientoDto = { pronunciamiento: draft.valor };
+    const observaciones = draft.observaciones.trim();
+    if (observaciones !== '') dto.observaciones = observaciones;
+    this.pendingPronunciamiento.set({ item, dto });
+  }
+
+  onConfirmarPronunciamiento() {
+    const pending = this.pendingPronunciamiento();
+    const detail = this.selectedMeeting();
+    const cpId = pending?.item.convocatoriaProtocoloId ?? null;
+    if (!pending || !detail || cpId === null) return;
+
+    this.isRegisteringPronunciamiento.set(true);
+    this.setPronunciamientoError(cpId, null);
+    this.meetingRepo.registrarPronunciamiento(detail.id, cpId, pending.dto).subscribe({
+      next: () => {
+        this.isRegisteringPronunciamiento.set(false);
+        this.pendingPronunciamiento.set(null);
+        this.pronunciamientoDrafts.update((m) => {
+          const next = new Map(m);
+          next.delete(cpId);
+          return next;
+        });
+        this.reloadDetail(detail.id);
+      },
+      error: (err: unknown) => {
+        this.isRegisteringPronunciamiento.set(false);
+        this.pendingPronunciamiento.set(null);
+        if (err instanceof MeetingApiError && err.status === 409) {
+          // D15: reunión no realizada, convocatoria cancelada o ya pronunciado.
+          this.setPronunciamientoError(cpId, err.message || describeMeetingError(err));
+          this.reloadDetail(detail.id);
+          return;
+        }
+        this.setPronunciamientoError(cpId, describeMeetingError(err));
+      },
+    });
+  }
+
+  private reloadDetail(id: string) {
+    this.meetingRepo.getById(id).subscribe({
+      next: (detail) => this.selectedMeeting.set(detail),
+      error: (err) => this.showError(err),
+    });
+  }
+
+  private updateDraft(cpId: string, patch: Partial<PronunciamientoDraft>) {
+    this.pronunciamientoDrafts.update((m) => {
+      const next = new Map(m);
+      next.set(cpId, { ...(m.get(cpId) ?? DRAFT_VACIO), ...patch });
+      return next;
+    });
+  }
+
+  private setPronunciamientoError(cpId: string, message: string | null) {
+    this.pronunciamientoErrors.update((m) => {
+      const next = new Map(m);
+      if (message === null) next.delete(cpId);
+      else next.set(cpId, message);
+      return next;
+    });
   }
 
   loadPlaces() {

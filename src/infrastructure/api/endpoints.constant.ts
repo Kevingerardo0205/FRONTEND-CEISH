@@ -97,6 +97,9 @@ export const ENDPOINTS = {
       `/follow-up/protocols/${protocolId}/deliverables/${hitoId}/upload-url`,
     SUBMIT: (protocolId: string, hitoId: string) =>
       `/follow-up/protocols/${protocolId}/deliverables/${hitoId}/submit`,
+    // TSK-016-SG09 (spec-003 RF-15.3)
+    PRONUNCIAMIENTO: (convocatoriaId: string, convocatoriaProtocoloId: string) =>
+      `/follow-up/meetings/${convocatoriaId}/informes/${convocatoriaProtocoloId}/pronunciamiento`,
   },
   AI_ASSISTANT: '/ai-assistant/chat',
   AI_ASSISTANT_ALLOWED_ROLES: '/ai-assistant/allowed-roles',

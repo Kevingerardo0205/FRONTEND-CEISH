@@ -1,8 +1,9 @@
 # F04 · Convocatoria y sesión — plan de construcción
 
-**Versión:** 0.2 · **Fecha:** 16/12/2026
-**Referencia:** `spec-ui.md` v0.2, `tasks.md` F04-T01 y F04-T02.
-**Historial:** 0.1 (15/12/2026) F04-T01 · 0.2 (16/12/2026) §3 F04-T02 (F04b).
+**Versión:** 0.3 · **Fecha:** 17/12/2026
+**Referencia:** `spec-ui.md` v0.3, `tasks.md` F04-T01, F04-T02 y F04-T03.
+**Historial:** 0.1 (15/12/2026) F04-T01 · 0.2 (16/12/2026) §3 F04-T02 (F04b) · 0.3 (17/12/2026)
+§4 F04-T03 (pronunciamiento del pleno y fechas en hora de Ecuador).
 
 ---
 
@@ -36,3 +37,21 @@ Sin archivos nuevos de código.
 | presentation | `calls-management.page.ts` | columna «Expedientes» con dos `count-pill` (D8); columna «Revisiones» de la Sección III (D10) |
 | presentation | `proxima-reunion-card.component.ts` (F01) | línea «N protocolos · M informes de seguimiento» |
 | pruebas | `meeting.mapper.spec.ts`, `meeting-contract.spec.ts`, `meeting-api.adapter.spec.ts`, `meeting-transport-envelope.spec.ts` (D11), `calls-management.page.spec.ts`, `proxima-reunion-card.component.spec.ts` | casos nuevos y fixtures con los campos de SG08e |
+
+## 4. Capas y archivos (F04-T03: pronunciamiento del pleno y hora de Ecuador)
+
+Sin archivos nuevos de código. Se reutilizan `DialogComponent` y `StatusChipComponent`
+(`shared/ui`), `fechaHoraEcuador` (`shared/utils/fecha-ecuador.util.ts`) y
+`AuthFacade.hasPermission` (como `resolution-generator.page.ts`).
+
+| Capa | Archivo | Cambio |
+|---|---|---|
+| domain | `src/domain/entities/meeting.entity.ts` | `PronunciamientoPleno` y `PRONUNCIAMIENTOS_PLENO`; `MeetingProtocol` + `convocatoriaProtocoloId`, `pronunciamiento`, `fechaPronunciamiento`, `observacionesPleno`; `RegistrarPronunciamientoDto` |
+| domain | `src/domain/ports/IMeetingRepositoryPort.ts` | `registrarPronunciamiento(convocatoriaId, convocatoriaProtocoloId, dto)` |
+| infrastructure | `src/infrastructure/api/endpoints.constant.ts` | `FOLLOW_UP.PRONUNCIAMIENTO(convocatoriaId, convocatoriaProtocoloId)` |
+| infrastructure | `src/infrastructure/mappers/meeting.mapper.ts` | `toMeetingProtocol`: los cuatro campos; ausentes → `null`, si vienen se validan (`pronunciamiento` fuera de los tres valores → `MeetingContractError`) |
+| infrastructure | `src/infrastructure/adapters/meeting-api.adapter.ts` | `registrarPronunciamiento()`: `PATCH` con `{ pronunciamiento, observaciones? }`; `normalizeMeetingError` lee el 409 que deja el `ErrorInterceptor` (`{ status, message }`) |
+| presentation | `calls-management.page.ts` | columna «Pronunciamiento» de la Sección III (D12–D16); `fechaHoraEcuador` en la lista y el detalle (D17) |
+| presentation | `src/features/evaluations/presentation/pages/follow-up-reports/follow-up-reports.page.ts` (F12) | `fechaEntregaRevision` con `fechaHoraEcuador` |
+| domain + infrastructure + presentation | F06: `agenda-protocolo.entity.ts`, `follow-up.mapper.ts`, `follow-up-stage.page.ts` | `InformeHito.observacionesPleno` (ausente → `null`) y su texto en el recuadro ámbar del hito `OBSERVADO` (F06 spec-ui v0.3) |
+| pruebas | `meeting.mapper.spec.ts`, `meeting-api.adapter.spec.ts`, `calls-management.page.spec.ts`, `follow-up.mapper.spec.ts`, `follow-up-stage.page.spec.ts`, `follow-up-reports.page.spec.ts` | casos nuevos y fixtures con los campos de SG09c |

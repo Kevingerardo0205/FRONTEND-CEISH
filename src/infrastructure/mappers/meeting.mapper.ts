@@ -19,6 +19,8 @@ import {
   PaginationMeta,
   PendingFollowUpReport,
   PendingProtocol,
+  PronunciamientoPleno,
+  PRONUNCIAMIENTOS_PLENO,
   RevisionesResumen,
 } from '@domain/entities/meeting.entity';
 import { TipoHito, TIPOS_HITO } from '@domain/value-objects/tipo-hito.vo';
@@ -103,6 +105,11 @@ export class MeetingMapper {
       numeroSecuencia: absentAsNull(raw, 'numeroSecuencia', path, nullableNum),
       // TSK-016-SG08e: ausente (respuesta anterior) o null → null; si viene, se valida.
       revisionesResumen: absentAsNull(raw, 'revisionesResumen', path, nullableRevisionesResumen),
+      // TSK-016-SG09b/SG09c: ausentes (respuesta anterior) → null; si vienen, se validan.
+      convocatoriaProtocoloId: absentAsNull(raw, 'convocatoriaProtocoloId', path, nullableStr),
+      pronunciamiento: absentAsNull(raw, 'pronunciamiento', path, nullablePronunciamiento),
+      fechaPronunciamiento: absentAsNull(raw, 'fechaPronunciamiento', path, nullableStr),
+      observacionesPleno: absentAsNull(raw, 'observacionesPleno', path, nullableStr),
     };
   }
 
@@ -294,6 +301,18 @@ function nullableRevisionesResumen(raw: Raw, key: string, path: string): Revisio
       CIERRE_DEFINITIVO: num(rec, 'CIERRE_DEFINITIVO', `${p}.recomendaciones`),
     },
   };
+}
+
+function nullablePronunciamiento(raw: Raw, key: string, path: string): PronunciamientoPleno | null {
+  const v = raw[key];
+  if (v === null) return null;
+  if (!PRONUNCIAMIENTOS_PLENO.includes(v as PronunciamientoPleno)) {
+    throw new MeetingContractError(
+      `${path}.${key}`,
+      `${PRONUNCIAMIENTOS_PLENO.join(' | ')} | null`,
+    );
+  }
+  return v as PronunciamientoPleno;
 }
 
 function nullableItemTipo(raw: Raw, path: string): MeetingItemTipo | null {

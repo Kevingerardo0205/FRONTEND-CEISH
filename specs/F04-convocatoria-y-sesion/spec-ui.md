@@ -1,7 +1,13 @@
 # F04 · Convocatoria y sesión — spec-ui
 
-**Versión:** 0.2 · **Fecha:** 16/12/2026 · **Rama:** `feat/F04b-contadores-informes`
+**Versión:** 0.3 · **Fecha:** 17/12/2026 · **Rama:** `feat/pronunciamiento-informe-seguimiento`
 **Historial:**
+- 0.3 (17/12/2026, F04-T03) pronunciamiento del pleno sobre los informes de la Sección III
+  (spec-003 v1.7.44 a v1.7.46, RF-15.3; TSK-016-SG09, SG09b y SG09c del backend). Decisiones de la
+  usuaria del 17/12/2026 (D12–D17): formulario por informe sin pronunciamiento solo con
+  `PLENO_RESULTADO_REGISTRAR`, observaciones obligatorias en «Observado», diálogo de confirmación
+  propio, `PATCH` por el port y el adapter de reuniones, chip del informe ya pronunciado y fechas
+  con hora en America/Guayaquil (lista y detalle).
 - 0.2 (16/12/2026, F04-T02 «F04b») contadores de informes y resumen de revisiones (TSK-016-SG08e
   del backend, spec-003 v1.7.39, decisiones 63 y 64). Decisiones de la usuaria del 16/12/2026 sobre
   el Paso 0 de F04b (D8–D11): columna «Expedientes» con dos cifras, `informesCount` ausente → 0,
@@ -15,7 +21,10 @@
 
 **Cubre:** spec-003 v1.5.x (convocatorias, orden del día) y spec-003 RF-15.2 (informes de
 seguimiento en la convocatoria, TSK-016-SG08b/SG08c del backend); desde 0.2, spec-003 v1.7.39
-RF-09.2 y RF-ALR.f.7 (conteos y `revisionesResumen`, TSK-016-SG08e).
+RF-09.2 y RF-ALR.f.7 (conteos y `revisionesResumen`, TSK-016-SG08e); desde 0.3, spec-003 v1.7.46
+RF-15.3 «Registro del pronunciamiento» (v1.7.44, decisiones 73 a 81), `convocatoriaProtocoloId`
+(v1.7.45, decisión 84) y `pronunciamiento`, `fechaPronunciamiento`, `observacionesPleno` en el
+detalle (v1.7.46, decisión 85).
 **Depende de:** F00 (tokens, AppShell), F03 (asignación), F06 (los informes los sube el investigador).
 
 ---
@@ -29,8 +38,11 @@ muestra ambos tipos de punto del orden del día.
 **Ruta:** pantalla de convocatorias de la Secretaría
 (`src/features/resolutions/presentation/pages/calls-management/calls-management.page.ts`).
 
-**No incluye (queda para otras tareas de F04):** tomar lista, resultados de la sesión, corregir
-decisión, retiro de piezas viejas.
+Desde 0.3, la Secretaría registra en el detalle el pronunciamiento del pleno sobre cada informe de
+la Sección III (§5.5). La Presidencia ve el mismo detalle sin el formulario.
+
+**No incluye (queda para otras tareas de F04):** tomar lista, resultados de la sesión de los
+protocolos, corregir decisión, retiro de piezas viejas.
 
 ---
 
@@ -49,6 +61,12 @@ decisión, retiro de piezas viejas.
 | D9 | (0.2) `informesCount` ausente en la respuesta (backend anterior a SG08e) → `0`. Si viene, se valida como número. `protocolCount` cuenta solo `PROTOCOLO` desde SG08e. |
 | D10 | (0.2) Columna «Revisiones» en la Sección III: aparece solo si al menos un informe trae `revisionesResumen` distinto de `null`; si todos son `null` (usuario sin `EVALUACION_INFORMES`), la columna no se muestra. Texto: «2 revisores · 1 entregó · 1 Observado»; solo las recomendaciones con valor mayor que 0. Una fila con `null` en una tabla con la columna visible muestra «—». `revisionesResumen` ausente → `null`. |
 | D11 | (0.2) `meeting-transport-envelope.spec.ts`: las capturas de Postman se reemplazan por payloads con la forma del backend tras SG08e (`informesCount`, `revisionesResumen`, `informesATratar`), anonimizados: sin nombres, cédulas ni correos de personas reales. |
+| D12 | (0.3) Sección III: cada informe **sin** pronunciamiento muestra un formulario con los tres valores («Aprobado», «Observado», «Cierre definitivo») y un campo de observaciones. Solo lo ve quien tiene el permiso `PLENO_RESULTADO_REGISTRAR` (hoy, SECRETARIA); la Presidencia ve la convocatoria sin el formulario. Sin `convocatoriaProtocoloId` (backend anterior a SG09b) no hay formulario. |
+| D13 | (0.3) Observaciones **obligatorias** con «Observado» (texto sin espacios al inicio ni al final distinto de vacío); opcionales con «Aprobado» y «Cierre definitivo». Es una regla de pantalla más estricta que el backend, que las acepta opcionales en los tres casos (spec-003 RF-15.3); decisión de la usuaria del 17/12/2026. Sin observaciones, «Observado» no se envía. Las observaciones vacías no se envían en el cuerpo. |
+| D14 | (0.3) Antes del `PATCH` se abre el diálogo de confirmación propio (`app-dialog` de `shared/ui`, no `window.confirm`) con el texto «El pronunciamiento no se puede cambiar una vez registrado.». La columna «Revisiones» (D10) sigue visible junto al formulario. |
+| D15 | (0.3) El `PATCH` va por `IMeetingRepositoryPort.registrarPronunciamiento` y `MeetingApiAdapter` (la página no hace llamadas HTTP). Éxito → recarga del detalle. 409 → el mensaje del backend en la fila del informe (reunión no realizada, convocatoria cancelada, ya pronunciado) y recarga del detalle. Otro error → mensaje legible en la fila, sin recarga. |
+| D16 | (0.3) Informe con pronunciamiento: chip con el pronunciamiento y la fecha («Observado · 17/12/2026, 10:30», hora de Ecuador) y, debajo, las observaciones si las hay; sin formulario. Tonos: Aprobado verde, Observado ámbar, Cierre definitivo gris. |
+| D17 | (0.3) Fechas con hora en America/Guayaquil con `fechaHoraEcuador` (`dd/MM/yyyy, HH:mm`): `meetingDate` de la lista y del detalle y `evalSubmissionDeadline` del detalle. No se usa `DatePipe` con `'America/Guayaquil'`: Angular solo acepta desfases (`-0500`) y con un nombre IANA vuelve en silencio a la zona del navegador (`timezoneToOffset` de `@angular/common`). |
 
 ---
 
@@ -57,7 +75,8 @@ decisión, retiro de piezas viejas.
 | Método y ruta | Uso | Estado |
 |---|---|---|
 | `GET /api/evaluations/meetings` | lista paginada; cada convocatoria trae `protocolCount` (solo `PROTOCOLO`) e `informesCount` (SG08e) | existe |
-| `GET /api/evaluations/meetings/:id` | detalle; cada ítem trae `itemTipo`, `informeEntregadoId`, `tipoHito`, `numeroSecuencia`, `tipoPuntoAgenda` (en los protocolos vienen en `null`); desde SG08e, `informesCount` y, por ítem, `revisionesResumen` `{ total, entregadas, recomendaciones: { APROBADO, OBSERVADO, CIERRE_DEFINITIVO } }` en los `INFORME_SEGUIMIENTO` solo para quien tiene `EVALUACION_INFORMES` (si no, `null`) | existe |
+| `GET /api/evaluations/meetings/:id` | detalle; cada ítem trae `itemTipo`, `informeEntregadoId`, `tipoHito`, `numeroSecuencia`, `tipoPuntoAgenda` (en los protocolos vienen en `null`); desde SG08e, `informesCount` y, por ítem, `revisionesResumen` `{ total, entregadas, recomendaciones: { APROBADO, OBSERVADO, CIERRE_DEFINITIVO } }` en los `INFORME_SEGUIMIENTO` solo para quien tiene `EVALUACION_INFORMES` (si no, `null`); desde SG09b, `convocatoriaProtocoloId` (uuid) en cada ítem y, desde SG09c, `pronunciamiento` (`APROBADO`, `OBSERVADO`, `CIERRE_DEFINITIVO` o `null`), `fechaPronunciamiento` (ISO o `null`) y `observacionesPleno` (texto o `null`), los tres en `null` en los `PROTOCOLO`. Ausentes (backend anterior) → `null`; si vienen, se validan | existe |
+| `PATCH /api/follow-up/meetings/:convocatoriaId/informes/:convocatoriaProtocoloId/pronunciamiento` | registrar el pronunciamiento (D12–D15); cuerpo `{ pronunciamiento, observaciones? }`; la respuesta 200 no se lee (la pantalla recarga el detalle) | existe (SG09) |
 | `GET /api/evaluations/meetings/next` | tarjeta de próxima reunión (F01): `protocolosATratar` (solo `PROTOCOLO`) e `informesATratar` (número desde SG08e) | existe |
 | `GET /api/evaluations/meetings/pending-protocols` | protocolos validados sin agendar | existe |
 | `GET /api/evaluations/meetings/pending-follow-up-reports` | informes presentados sin agendar: `{ informeEntregadoId, ceishCode, title, tipoHito, numeroSecuencia, fechaEntrega, investigatorName }` | existe (SG08b) |
@@ -103,6 +122,21 @@ decisión, retiro de piezas viejas.
 
 - Columna «Expedientes»: «{protocolCount} protocolos» y «{informesCount} informes» en dos
   `count-pill` (D8).
+- Desde 0.3, «Fecha y Hora» en hora de Ecuador (D17).
+
+### 5.5 Pronunciamiento del pleno en la Sección III (0.3)
+
+- Columna nueva «Pronunciamiento» en la tabla de la Sección III, después de «Revisiones».
+- Informe con pronunciamiento (D16): chip y, si hay, las observaciones debajo.
+- Informe sin pronunciamiento y usuario con `PLENO_RESULTADO_REGISTRAR` (D12): tres opciones,
+  campo «Observaciones» (con «Observado» la etiqueta dice «Observaciones (obligatorias)») y botón
+  «Registrar». El botón está deshabilitado sin opción elegida o con «Observado» sin observaciones
+  (D13), con el aviso «Con «Observado» las observaciones son obligatorias.».
+- «Registrar» abre el diálogo «Registrar pronunciamiento» con «El pronunciamiento no se puede
+  cambiar una vez registrado.», el informe y el valor elegido; «Confirmar» envía el `PATCH` (D14).
+- Informe sin pronunciamiento y usuario sin el permiso: «Sin pronunciamiento».
+- Errores en la fila del informe, `role="alert"` (D15).
+- Detalle: fecha de la reunión y «Entrega de evaluaciones» en hora de Ecuador (D17).
 
 ## 6. Errores y avisos
 
@@ -136,3 +170,15 @@ Leído en modo solo lectura el 15/12/2026 en el backend
 La lista no trae nombre ni código del informe: el frontend toma la etiqueta del informe elegido en
 la lista de pendientes por `informeEntregadoId`. No trae el nombre del evaluador (solo su id), así
 que no se muestra.
+
+### 6.4 Errores del `PATCH …/pronunciamiento` (0.3)
+
+El `ErrorInterceptor` convierte el 409 en `{ type: 'CONCURRENCY_ERROR', status: 409, message }`;
+`normalizeMeetingError` lo lee como `MeetingApiError` con `status = 409` y el mensaje del backend.
+
+| Respuesta (spec-003 RF-15.3) | En la fila |
+|---|---|
+| 409 «La convocatoria fue cancelada.» | el mensaje del backend + recarga del detalle |
+| 409 «La reunión de esta convocatoria aún no se ha realizado.» | el mensaje del backend + recarga del detalle |
+| 409 «Este informe ya tiene pronunciamiento.» | el mensaje del backend + recarga del detalle (la fila pasa a mostrar el chip) |
+| Otro (400, 403, 404, red) | texto de `describeMeetingError`, sin recarga |

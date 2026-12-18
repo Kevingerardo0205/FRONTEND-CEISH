@@ -12,6 +12,7 @@ import {
   PendingFollowUpReport,
   PendingProtocol,
 } from '@domain/entities/meeting.entity';
+import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { CallsManagementPage } from './calls-management.page';
 
 function meeting(id: string, meetingDate: string | null, meetingNumber = `N-${id}`): Meeting {
@@ -112,6 +113,10 @@ function item(order: number, extra: Partial<MeetingProtocol>): MeetingProtocol {
     tipoHito: null,
     numeroSecuencia: null,
     revisionesResumen: null,
+    convocatoriaProtocoloId: null,
+    pronunciamiento: null,
+    fechaPronunciamiento: null,
+    observacionesPleno: null,
     ...extra,
   };
 }
@@ -121,6 +126,7 @@ describe('CallsManagementPage', () => {
   let page: CallsManagementPage;
   let repo: jasmine.SpyObj<IMeetingRepositoryPort>;
   let snackBar: jasmine.SpyObj<MatSnackBar>;
+  let authFacade: jasmine.SpyObj<AuthFacade>;
 
   function setup(
     opts: {
@@ -128,6 +134,8 @@ describe('CallsManagementPage', () => {
       total?: number;
       places?: MeetingPlaceOption[];
       reports?: PendingFollowUpReport[];
+      /** Permisos del usuario simulado (F04-T03). */
+      permisos?: string[];
     } = {},
   ) {
     const meetings = opts.meetings ?? [];
@@ -140,7 +148,11 @@ describe('CallsManagementPage', () => {
       'create',
       'calculateEvalDate',
       'downloadPdf',
+      'registrarPronunciamiento',
     ]);
+    const permisos = opts.permisos ?? [];
+    authFacade = jasmine.createSpyObj<AuthFacade>('AuthFacade', ['hasPermission']);
+    authFacade.hasPermission.and.callFake((p: string) => permisos.includes(p));
     repo.list.and.returnValue(
       of({ items: meetings, meta: { total: opts.total ?? meetings.length, page: 1, limit: 10 } }),
     );
@@ -148,6 +160,7 @@ describe('CallsManagementPage', () => {
     repo.getPendingFollowUpReports.and.returnValue(of(opts.reports ?? REPORTS));
     repo.getPlaces.and.returnValue(of(opts.places ?? [PLACE]));
     repo.calculateEvalDate.and.returnValue(of('2026-11-11T23:59:00.000Z'));
+    repo.registrarPronunciamiento.and.returnValue(of(undefined));
     snackBar = jasmine.createSpyObj<MatSnackBar>('MatSnackBar', ['open']);
 
     TestBed.configureTestingModule({
@@ -156,6 +169,7 @@ describe('CallsManagementPage', () => {
         provideNoopAnimations(),
         { provide: IMeetingRepositoryPort, useValue: repo },
         { provide: MatSnackBar, useValue: snackBar },
+        { provide: AuthFacade, useValue: authFacade },
       ],
     });
     TestBed.overrideProvider(MatSnackBar, { useValue: snackBar });
@@ -571,6 +585,284 @@ describe('CallsManagementPage', () => {
         expect(root().querySelector('[data-testid="detail-report-reviews"]')).toBeNull();
         expect(text('[data-testid="detail-reports"] thead') ?? '').not.toContain('Revisiones');
       });
+    });
+
+    describe('pronunciamiento del pleno (F04-T03)', () => {
+      const CP = '5d1f0c2e-7a3b-4c8d-9e0f-1a2b3c4d5e6f';
+      const PERMISO = 'PLENO_RESULTADO_REGISTRAR';
+      const informe = (extra: Partial<MeetingProtocol> = {}) =>
+        item(2, {
+          itemTipo: 'INFORME_SEGUIMIENTO',
+          informeEntregadoId: 7,
+          ceishCode: 'CEISH-2026-042',
+          tipoHito: 'INFORME_AVANCE',
+          numeroSecuencia: 2,
+          convocatoriaProtocoloId: CP,
+          ...extra,
+        });
+
+      function openWith(protocols: MeetingProtocol[], permisos: string[]) {
+        setup({ meetings: [meeting('m1', null, 'CEISH-ORD-003-2026')], permisos });
+        repo.getById.and.returnValue(
+          of({ ...meeting('m1', null, 'CEISH-ORD-003-2026'), protocols }),
+        );
+        page.onViewCall(page.meetings()[0]);
+        fixture.detectChanges();
+      }
+
+      const form = () => root().querySelector('[data-testid="pronunciamiento-form"]');
+      const registrar = () =>
+        root().querySelector<HTMLButtonElement>('[data-testid="pronunciamiento-registrar"]');
+      const dialogo = () => root().querySelector('[role="dialog"]');
+
+      function elegir(valor: string, observaciones?: string) {
+        const radio = root().querySelector<HTMLInputElement>(
+          `[data-testid="pronunciamiento-form"] input[type="radio"][value="${valor}"]`,
+        );
+        if (!radio) throw new Error(`sin opción ${valor}`);
+        radio.checked = true;
+        radio.dispatchEvent(new Event('change'));
+        if (observaciones !== undefined) {
+          const area = root().querySelector<HTMLTextAreaElement>(
+            '[data-testid="pronunciamiento-form"] textarea',
+          );
+          if (!area) throw new Error('sin observaciones');
+          area.value = observaciones;
+          area.dispatchEvent(new Event('input'));
+        }
+        fixture.detectChanges();
+      }
+
+      it('con el permiso y sin pronunciamiento muestra el formulario con los tres valores', () => {
+        openWith([informe()], [PERMISO]);
+        expect(form()).not.toBeNull();
+        const opciones = Array.from(
+          root().querySelectorAll('[data-testid="pronunciamiento-form"] .pron-opcion'),
+        ).map((o) => o.textContent?.trim());
+        expect(opciones).toEqual(['Aprobado', 'Observado', 'Cierre definitivo']);
+        expect(registrar()?.disabled).toBeTrue();
+      });
+
+      it('sin el permiso (Presidencia) no hay formulario: «Sin pronunciamiento»', () => {
+        openWith([informe()], ['EVALUACION_INFORMES']);
+        expect(form()).toBeNull();
+        expect(text('[data-testid="pronunciamiento-pendiente"]')).toBe('Sin pronunciamiento');
+        expect(authFacade.hasPermission).toHaveBeenCalledWith(PERMISO);
+      });
+
+      it('informe pronunciado: chip con valor y fecha en hora de Ecuador y observaciones, sin formulario', () => {
+        openWith(
+          [
+            informe({
+              pronunciamiento: 'OBSERVADO',
+              // 03:30 UTC del 17 = 22:30 del 16 en Ecuador
+              fechaPronunciamiento: '2026-12-17T03:30:00.000Z',
+              observacionesPleno: 'Falta el consentimiento firmado.',
+            }),
+          ],
+          [PERMISO],
+        );
+        expect(form()).toBeNull();
+        expect(text('[data-testid="pronunciamiento-chip"]')).toBe('Observado · 16/12/2026, 22:30');
+        expect(text('[data-testid="pronunciamiento-observaciones"]')).toBe(
+          'Observaciones: Falta el consentimiento firmado.',
+        );
+      });
+
+      it('informe pronunciado sin observaciones: solo el chip', () => {
+        openWith(
+          [
+            informe({
+              pronunciamiento: 'APROBADO',
+              fechaPronunciamiento: '2026-12-17T15:00:00.000Z',
+            }),
+          ],
+          [PERMISO],
+        );
+        expect(text('[data-testid="pronunciamiento-chip"]')).toBe('Aprobado · 17/12/2026, 10:00');
+        expect(root().querySelector('[data-testid="pronunciamiento-observaciones"]')).toBeNull();
+      });
+
+      it('«Observado» sin observaciones (o solo espacios) no se puede enviar', () => {
+        openWith([informe()], [PERMISO]);
+        elegir('OBSERVADO', '   ');
+        expect(registrar()?.disabled).toBeTrue();
+        expect(text('[data-testid="pronunciamiento-aviso"]')).toBe(
+          'Con «Observado» las observaciones son obligatorias.',
+        );
+        page.onRegistrarPronunciamiento(page.detailReports()[0]);
+        fixture.detectChanges();
+        expect(dialogo()).toBeNull();
+        expect(repo.registrarPronunciamiento).not.toHaveBeenCalled();
+
+        elegir('OBSERVADO', 'Falta el consentimiento.');
+        expect(registrar()?.disabled).toBeFalse();
+        expect(root().querySelector('[data-testid="pronunciamiento-aviso"]')).toBeNull();
+      });
+
+      it('«Aprobado» sin observaciones sí se puede enviar (opcionales)', () => {
+        openWith([informe()], [PERMISO]);
+        elegir('APROBADO');
+        expect(registrar()?.disabled).toBeFalse();
+      });
+
+      it('pide confirmación antes del PATCH y, al confirmar, envía y recarga el detalle', () => {
+        openWith([informe()], [PERMISO]);
+        repo.registrarPronunciamiento.and.returnValue(of(undefined));
+        elegir('OBSERVADO', '  Falta el consentimiento.  ');
+        registrar()?.click();
+        fixture.detectChanges();
+
+        expect(repo.registrarPronunciamiento).not.toHaveBeenCalled();
+        expect(dialogo()).not.toBeNull();
+        expect(text('[data-testid="pronunciamiento-confirmacion"]')).toBe(
+          'El pronunciamiento no se puede cambiar una vez registrado.',
+        );
+
+        root().querySelector<HTMLButtonElement>('.dialog__button--primary')?.click();
+        fixture.detectChanges();
+
+        expect(repo.registrarPronunciamiento).toHaveBeenCalledOnceWith('m1', CP, {
+          pronunciamiento: 'OBSERVADO',
+          observaciones: 'Falta el consentimiento.',
+        });
+        expect(repo.getById).toHaveBeenCalledTimes(2);
+        expect(dialogo()).toBeNull();
+      });
+
+      it('cancelar el diálogo no envía nada', () => {
+        openWith([informe()], [PERMISO]);
+        elegir('CIERRE_DEFINITIVO');
+        registrar()?.click();
+        fixture.detectChanges();
+        root()
+          .querySelector<HTMLButtonElement>('.dialog__button:not(.dialog__button--primary)')
+          ?.click();
+        fixture.detectChanges();
+        expect(dialogo()).toBeNull();
+        expect(repo.registrarPronunciamiento).not.toHaveBeenCalled();
+      });
+
+      it('409: muestra el mensaje del backend en la fila y recarga el detalle', () => {
+        openWith([informe()], [PERMISO]);
+        repo.registrarPronunciamiento.and.returnValue(
+          throwError(
+            () =>
+              new MeetingApiError(
+                'DESCONOCIDO',
+                'La reunión de esta convocatoria aún no se ha realizado.',
+                409,
+              ),
+          ),
+        );
+        elegir('APROBADO');
+        registrar()?.click();
+        fixture.detectChanges();
+        root().querySelector<HTMLButtonElement>('.dialog__button--primary')?.click();
+        fixture.detectChanges();
+
+        expect(text('[data-testid="pronunciamiento-error"]')).toBe(
+          'La reunión de esta convocatoria aún no se ha realizado.',
+        );
+        expect(repo.getById).toHaveBeenCalledTimes(2);
+      });
+
+      it('otro error: mensaje legible en la fila, sin recarga', () => {
+        openWith([informe()], [PERMISO]);
+        repo.registrarPronunciamiento.and.returnValue(
+          throwError(() => new MeetingApiError('VALIDACION', 'VALIDACION', 400)),
+        );
+        elegir('APROBADO');
+        page.onRegistrarPronunciamiento(page.detailReports()[0]);
+        page.onConfirmarPronunciamiento();
+        fixture.detectChanges();
+        expect(text('[data-testid="pronunciamiento-error"]')).toBe(
+          'Los datos enviados no son válidos.',
+        );
+        expect(repo.getById).toHaveBeenCalledTimes(1);
+      });
+
+      it('la columna Revisiones sigue visible junto al formulario', () => {
+        openWith(
+          [
+            informe({
+              revisionesResumen: {
+                total: 2,
+                entregadas: 1,
+                recomendaciones: { APROBADO: 0, OBSERVADO: 1, CIERRE_DEFINITIVO: 0 },
+              },
+            }),
+          ],
+          [PERMISO],
+        );
+        expect(form()).not.toBeNull();
+        expect(text('[data-testid="detail-report-reviews"]')).toBe(
+          '2 revisores · 1 entregó · 1 Observado',
+        );
+      });
+
+      it('sin convocatoriaProtocoloId (backend anterior) no hay formulario', () => {
+        openWith([informe({ convocatoriaProtocoloId: null })], [PERMISO]);
+        expect(form()).toBeNull();
+      });
+    });
+  });
+
+  describe('fechas en hora de Ecuador (F04-T03, D17)', () => {
+    /**
+     * El navegador de las pruebas corre en la zona del equipo (UTC-5 en el de desarrollo, igual
+     * que Ecuador), así que el valor solo no distingue «sin zona» de «zona de Ecuador». Como en
+     * `fecha-ecuador.util.spec.ts`, se comprueba además la zona con la que se formatea.
+     */
+    /** Instantes (ISO) que se formatearon con `timeZone: 'America/Guayaquil'`. */
+    function espiarInstantesEnEcuador(): Set<string> {
+      const Original = Intl.DateTimeFormat;
+      const enEcuador = new Set<string>();
+      // `function` (no flecha): el espía se invoca con `new`.
+      spyOn(Intl, 'DateTimeFormat').and.callFake(function (
+        locales?: string | string[],
+        options?: Intl.DateTimeFormatOptions,
+      ) {
+        const formato = new Original(locales, options);
+        const partes = formato.formatToParts.bind(formato);
+        formato.formatToParts = (fecha?: Date | number) => {
+          if (options?.timeZone === 'America/Guayaquil' && fecha !== undefined) {
+            enEcuador.add(new Date(fecha).toISOString());
+          }
+          return partes(fecha);
+        };
+        return formato;
+      } as typeof Intl.DateTimeFormat);
+      return enEcuador;
+    }
+
+    it('lista: meetingDate en UTC del día siguiente sale con el día y la hora de Ecuador', () => {
+      const enEcuador = espiarInstantesEnEcuador();
+      // 03:30 UTC del 18 = 22:30 del 17 en Ecuador
+      setup({ meetings: [meeting('m1', '2026-12-18T03:30:00.000Z')] });
+      expect(text('[data-testid="list-meeting-date"]')).toBe('17/12/2026, 22:30');
+      expect(enEcuador.has('2026-12-18T03:30:00.000Z')).toBeTrue();
+    });
+
+    it('detalle: meetingDate y evalSubmissionDeadline en hora de Ecuador', () => {
+      const enEcuador = espiarInstantesEnEcuador();
+      setup({ meetings: [meeting('m1', null)] });
+      repo.getById.and.returnValue(
+        of({
+          // 02:15 UTC del 19 = 21:15 del 18; 04:59 UTC del 11 = 23:59 del 10 (Ecuador)
+          ...meeting('m1', '2026-12-19T02:15:00.000Z'),
+          evalSubmissionDeadline: '2026-12-11T04:59:00.000Z',
+          protocols: [],
+        }),
+      );
+      page.onViewCall(page.meetings()[0]);
+      fixture.detectChanges();
+      expect(text('[data-testid="detail-meeting-date"]')).toBe('18/12/2026, 21:15');
+      expect(text('[data-testid="detail-eval-deadline"]')).toBe(
+        '· Entrega de evaluaciones: 10/12/2026, 23:59',
+      );
+      expect(enEcuador.has('2026-12-19T02:15:00.000Z')).toBeTrue();
+      expect(enEcuador.has('2026-12-11T04:59:00.000Z')).toBeTrue();
     });
   });
 });

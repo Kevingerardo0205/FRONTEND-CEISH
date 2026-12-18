@@ -396,6 +396,54 @@ describe('MeetingApiAdapter', () => {
     expect(error instanceof MeetingContractError).toBeTrue();
     expect((error as MeetingContractError).path).toBe('response.meta');
   });
+
+  describe('registrarPronunciamiento() (F04-T03, TSK-016-SG09)', () => {
+    const CONV = '6f1c2a10-1b2c-4d3e-8f90-0a1b2c3d4e5f';
+    const CP = '5d1f0c2e-7a3b-4c8d-9e0f-1a2b3c4d5e6f';
+    const URL = `/api/follow-up/meetings/${CONV}/informes/${CP}/pronunciamiento`;
+
+    it('hace PATCH a la ruta del contrato con pronunciamiento y observaciones', () => {
+      let done = false;
+      adapter
+        .registrarPronunciamiento(CONV, CP, {
+          pronunciamiento: 'OBSERVADO',
+          observaciones: 'Falta el consentimiento.',
+        })
+        .subscribe({ complete: () => (done = true) });
+      const req = httpMock.expectOne(URL);
+      expect(req.request.method).toBe('PATCH');
+      expect(req.request.body).toEqual({
+        pronunciamiento: 'OBSERVADO',
+        observaciones: 'Falta el consentimiento.',
+      });
+      req.flush({ statusCode: 200, message: 'OK', data: { pronunciamiento: 'OBSERVADO' } });
+      expect(done).toBeTrue();
+    });
+
+    it('sin observaciones no envía la clave', () => {
+      adapter.registrarPronunciamiento(CONV, CP, { pronunciamiento: 'APROBADO' }).subscribe();
+      const req = httpMock.expectOne(URL);
+      expect(req.request.body).toEqual({ pronunciamiento: 'APROBADO' });
+      expect(Object.keys(req.request.body)).not.toContain('observaciones');
+      req.flush({ statusCode: 200, message: 'OK', data: {} });
+    });
+
+    it('un 409 llega como MeetingApiError con status 409 y el mensaje del backend', () => {
+      let error: unknown;
+      adapter
+        .registrarPronunciamiento(CONV, CP, { pronunciamiento: 'APROBADO' })
+        .subscribe({ error: (e) => (error = e) });
+      httpMock
+        .expectOne(URL)
+        .flush(
+          { statusCode: 409, message: 'Este informe ya tiene pronunciamiento.' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      expect(error instanceof MeetingApiError).toBeTrue();
+      expect((error as MeetingApiError).status).toBe(409);
+      expect((error as MeetingApiError).message).toBe('Este informe ya tiene pronunciamiento.');
+    });
+  });
 });
 
 const NEXT = {
@@ -521,6 +569,17 @@ describe('normalizeMeetingError', () => {
   it('SEGUIMIENTO_NO_DISPONIBLE ya no es un código conocido', () => {
     const err = normalizeMeetingError(new Error('SEGUIMIENTO_NO_DISPONIBLE')) as MeetingApiError;
     expect(err.code).toBe('DESCONOCIDO');
+  });
+
+  it('lee el 409 que deja el ErrorInterceptor ({ type, status, message }) (F04-T03)', () => {
+    const err = normalizeMeetingError({
+      type: 'CONCURRENCY_ERROR',
+      status: 409,
+      message: 'La reunión de esta convocatoria aún no se ha realizado.',
+    }) as MeetingApiError;
+    expect(err instanceof MeetingApiError).toBeTrue();
+    expect(err.status).toBe(409);
+    expect(err.message).toBe('La reunión de esta convocatoria aún no se ha realizado.');
   });
 
   it('marca como DESCONOCIDO un Error sin código conocido', () => {
