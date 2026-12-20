@@ -1,7 +1,12 @@
 # F06 · Seguimiento: agenda del investigador — spec-ui
 
-**Versión:** 0.3 · **Fecha:** 17/12/2026 · **Rama:** `feat/pronunciamiento-informe-seguimiento`
+**Versión:** 0.4 · **Fecha:** 20/12/2026 · **Rama:** `feat/SG03c-F-duracion-proyecto`
 **Historial:**
+- 0.4 (20/12/2026, SG03c-F) duración del proyecto en meses (`projectDurationMonths`, entero 3–120,
+  obligatorio en la UI para `APROBADO_DEFINITIVO`) y casilla opcional «El comité fija una frecuencia
+  manual de seguimiento» (`followUpPeriodDays`, entero 1–365) en `ResolutionStageComponent`. En
+  `FollowUpStageComponent`, `GET …/schedule` incluye `duracionProyectoMeses: number | null`, mostrado
+  en la cabecera como «Duración: N meses · » cuando no es `null`.
 - 0.3 (17/12/2026, F04-T03) observaciones del pleno en el recuadro ámbar: el backend las devuelve
   en `informe.observacionesPleno` de `GET …/schedule` (spec-003 v1.7.45, decisión 83, TSK-016-SG09b).
   Se corrige el nombre provisional `pronunciamientoTexto` de §8 por el del backend. Decisión D5 de
