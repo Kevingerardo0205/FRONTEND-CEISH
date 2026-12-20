@@ -561,8 +561,8 @@ describe('Rutas por rol activo (T13d)', () => {
 
     it('cada ruta nueva usa loadComponent y no component', () => {
       const pages = leaves(SECRETARIA_ROUTES);
-      // F08 D1: configuracion tiene usuarios y formatos.
-      expect(pages.length).toBe(6);
+      // F08 D1: configuracion tiene usuarios, formatos y parametros.
+      expect(pages.length).toBe(7);
       for (const page of pages) {
         expect(page.loadComponent).withContext(String(page.path)).toBeDefined();
         expect(page.component).withContext(String(page.path)).toBeUndefined();
@@ -640,6 +640,38 @@ describe('Rutas por rol activo (T13d)', () => {
 
       expect(router.url).toBe('/configuracion/formatos');
       expect(has('app-template-management')).toBeTrue();
+    });
+  });
+
+  describe('F08 D1 (CF2): /configuracion/parametros', () => {
+    const parametros = () =>
+      SECRETARIA_ROUTES.find((r) => r.path === 'configuracion')?.children?.find(
+        (r) => r.path === 'parametros',
+      );
+
+    it('exige SECRETARIA y CONFIG_PARAMETROS con RoleGuard y AuthGuard', () => {
+      const ruta = parametros();
+      expect(ruta?.loadComponent).toBeDefined();
+      expect(ruta?.data).toEqual({ roles: ['SECRETARIA'], permissions: ['CONFIG_PARAMETROS'] });
+      expect(ruta?.canActivate).toEqual([RoleGuard, AuthGuard]);
+    });
+
+    it('la SECRETARIA con CONFIG_PARAMETROS entra a Parámetros', async () => {
+      await start(['SECRETARIA'], undefined, ['CONFIG_PARAMETROS']);
+
+      await harness.navigateByUrl('/configuracion/parametros');
+
+      expect(router.url).toBe('/configuracion/parametros');
+      expect(has('app-parametros-sistema-dashboard')).toBeTrue();
+    });
+
+    it('la SECRETARIA sin CONFIG_PARAMETROS no entra', async () => {
+      await start(['SECRETARIA'], undefined, ['USUARIOS_VER']);
+
+      await harness.navigateByUrl('/configuracion/parametros');
+
+      expect(router.url).not.toBe('/configuracion/parametros');
+      expect(has('app-parametros-sistema-dashboard')).toBeFalse();
     });
   });
 });

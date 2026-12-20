@@ -76,6 +76,15 @@ export const SECRETARIA_ROUTES: Routes = [
         canActivate: [RoleGuard, AuthGuard],
         data: { roles: ['SECRETARIA'], permissions: ['CONFIG_PLANTILLAS'] },
       },
+      {
+        path: 'parametros',
+        loadComponent: () =>
+          import(
+            '@features/dashboard/presentation/pages/parametros-sistema/parametros-sistema-dashboard.page'
+          ).then((m) => m.ParametrosSistemaDashboardPage),
+        canActivate: [RoleGuard, AuthGuard],
+        data: { roles: ['SECRETARIA'], permissions: ['CONFIG_PARAMETROS'] },
+      },
     ],
   },
 ];

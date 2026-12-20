@@ -1,11 +1,12 @@
 # F08 · Configuración — spec-ui
 
-**Versión:** 0.2 · **Fecha:** 17/11/2026 · **Rama:** `feat/f08-cf1-formatos`
+**Versión:** 0.3 · **Fecha:** 19/12/2026 · **Rama:** `feat/SIS01-F-parametros-sistema`
 **Historial:**
 - 0.1 (17/11/2026) Paso 0 de CF1 (frontend `dev` `685914a`, con C5 de F09 mergeada; backend en solo lectura, `dev` `e0c5dec`, leído con `git show dev:<ruta>`) y decisiones de la usuaria del 17/11/2026: D1 (ruta `/configuracion/formatos` y la vieja redirige), D2 (`ButtonGroup` `Usuarios · Formatos`), D3 (nombre y subtítulo), D4 (lista de formatos), D5 (subir o cambiar el archivo), D6 (descargar con la función compartida), D7 (nuevo formato y código repetido), D8 (lo que se quita), D9 (la descarga de `subsanacion`), D10 (lo que espera al backend). La tarea CF1 venía anotada en `specs/F09-investigador-borrador-envio/tasks.md` (Paso 0 de C5) y pasa a esta spec.
 - 0.2 (17/11/2026) CF1 hecha. Ajustes del `code-review` dentro de D2, D5 y D7: el botón de secciones vuelve a la página abierta si la navegación no se completa; después de subir o crear, la fila cambia en la lista a la vista antes de la recarga; el cursor del código no se mueve al pasar a mayúsculas.
+- 0.3 (19/12/2026) Sección Parámetros del Sistema (TSK-SIS01-F / CF2): decisiones de la usuaria del 19/12/2026 (P-D1 a P-D7): ruta `/configuracion/parametros` con `CONFIG_PARAMETROS`, pestaña `Parámetros` en `ConfigSeccionesComponent` visible solo con el permiso `CONFIG_PARAMETROS`, feature `src/features/parametros-sistema/` con página delgada en `dashboard/presentation/pages/parametros-sistema/`, 4 grupos y 10 parámetros con tarjetas, `StatusChip` de alcance y de valor no válido, `fechaHoraEcuador`, edición con `app-dialog` y paso de confirmación `A → B` + alcance, `PUT /api/sistema/parametros/:clave`, recarga tras éxito, `200 «El valor no cambió.»` y errores 400/403/404 dentro del diálogo (`role="alert"`).
 
-**Cubre:** la sección `Configuración` de la Secretaría (`specs/README.md` §4, F08): por ahora solo `Formatos` (CF1). Plazos y reportes quedan para otras tareas de F08.
+**Cubre:** la sección `Configuración` de la Secretaría (`specs/README.md` §4, F08): `Formatos` (CF1) y `Parámetros` (CF2 / TSK-SIS01-F). Reportes queda para otra tarea.
 **Depende de:** F00 (tokens, `AppShell`, `PageHeader`, `ButtonGroup`, `StatusChip`, estados) y F10 (menú por rol: `Configuración` ya está en el menú de la SECRETARIA).
 **Canvas:** el canvas `Configuracion` del proyecto solo trae, en `Listas`, la entrada `Plantillas de cartas y oficios` con su cantidad; no hay diseño de la pantalla por dentro. No está en el repo. La referencia es la descripción de D4 a D8.
 
@@ -42,7 +43,19 @@ Que la Secretaría encuentre los formatos desde `Configuración`, vea cuáles ti
 
 - `/configuracion` → `/configuracion/usuarios` (`UserManagementPage`, `USUARIOS_VER`), sin cambios salvo el `ButtonGroup` de D2.
 - `/configuracion/formatos` → `TemplateManagementPage` (`CONFIG_PLANTILLAS`), D1 a D8.
+- `/configuracion/parametros` → `ParametrosSistemaDashboardPage` (`CONFIG_PARAMETROS`), que envuelve `ParametrosSistemaPage` con `ConfigSeccionesComponent`.
 - `/dashboard/admin/templates` → redirige a `/configuracion/formatos`.
+
+### 3.1 Parámetros del Sistema (TSK-SIS01-F / CF2 — decisiones del 19/12/2026)
+
+| # | Decisión | Estado |
+|---|---|---|
+| P-D1 | **Ruta y pestaña.** Sección `Parámetros` en `ConfigSeccionesComponent`, ruta `/configuracion/parametros` con `canActivate: [RoleGuard, AuthGuard]` y `data: { roles: ['SECRETARIA'], permissions: ['CONFIG_PARAMETROS'] }`. La pestaña `Parámetros` solo se muestra a quien tiene el permiso `CONFIG_PARAMETROS`. El menú lateral no cambia | Decidida (usuaria, 19/12/2026) |
+| P-D2 | **Arquitectura.** Feature propia `src/features/parametros-sistema/` con `domain` (modelo y port abstracto), `infrastructure` (adapter HTTP y mapper con `stripTransportEnvelope` y `unwrapData`), `presentation` (página y diálogo) y `parametros-sistema.providers.ts`, con `f01Layers('parametros-sistema')` en `eslint.config.js`. Página delgada en `src/features/dashboard/presentation/pages/parametros-sistema/` para mostrar `ConfigSeccionesComponent` y el componente de la feature sin romper la regla de capas | Decidida (usuaria, 19/12/2026) |
+| P-D3 | **Tarjetas y campos.** 4 grupos con título; cada parámetro es una tarjeta con: nombre legible (diccionario por clave; para una clave desconocida usa `descripcion` del backend), valor actual grande con su unidad (`15 días calendario`), rango discreto (`entre 1 y 365`), chip de alcance con `StatusChip` (`FUTURO`: `Afecta solo lo que se calcule después`; `INMEDIATO`: `Se aplica de inmediato`), última edición con `fechaHoraEcuador` (nunca `DatePipe` con zona) y el nombre `actualizadoPor` (o `Sin cambios desde la instalación` si es `null`), y botón `Editar`. Si `valido` es `false`, chip rojo `Valor no válido; el sistema usa el respaldo` | Decidida (usuaria, 19/12/2026) |
+| P-D4 | **Agrupación y nombres.** **Subsanación y condiciones:** `plazo_subsanacion_documental_dias` (`Plazo para subsanar documentación incompleta`), `plazo_condicion_dias` (`Plazo para cumplir las condiciones de una aprobación condicionada`). **Revisión y entrega de evaluaciones:** `plazo_revision_oficio_dias` (`Días mínimos de revisión antes de la reunión del pleno`), `entrega_evaluacion_dias_habiles_tras_reunion` (`Plazo para entregar la evaluación tras la reunión`), `evaluador_urgente_umbral_dias` (`Días restantes para marcar una evaluación como urgente`). **Alertas por falta de convocatoria:** `dias_max_sin_convocatoria` (`Días máximos sin convocatoria antes de alertar`), `dias_alerta_normativo_sin_convocatoria` (`Días restantes del plazo normativo para alertar`). **Seguimiento:** `plazo_observaciones_seguimiento_dias` (`Plazo para corregir un informe de seguimiento observado`), `aviso_hito_seguimiento_offset_1_dias` (`Primer aviso al investigador antes de la fecha límite de un informe`), `aviso_hito_seguimiento_offset_2_dias` (`Segundo aviso al investigador antes de la fecha límite de un informe`, con la ayuda `El primer aviso debe ser mayor que el segundo`) | Decidida (usuaria, 19/12/2026) |
+| P-D5 | **Edición.** `Editar` abre un `app-dialog` con input numérico entero (`min` y `max` del backend; la rueda del mouse no cambia el valor) y, al aceptar, un paso de confirmación: `¿Cambiar {nombre} de {A} a {B}?` más el texto del alcance. Al confirmar: `PUT /api/sistema/parametros/:clave` con `{ valor }` (entero). Éxito con cambio: cerrar diálogo y volver a pedir el GET (no usar `actualizadoPor` numérico del PUT). Respuesta 200 `El valor no cambió.`: cerrar diálogo sin error ni recarga. Errores 400/403/404: mostrar el mensaje del servidor tal cual (`role="alert"`) dentro del diálogo sin cerrarlo; si no hay mensaje, texto genérico. No duplicar reglas del servidor más allá de entero y rango | Decidida (usuaria, 19/12/2026) |
+| P-D6 | **Estados.** Cargando: `LoadingState` `Cargando los parámetros…`; error: `ErrorState` `No pudimos cargar los parámetros.` con botón `Reintentar`; listo: la lista agrupada | Decidida (usuaria, 19/12/2026) |
 
 ## 4. Estados de cada pantalla
 
@@ -69,6 +82,8 @@ Que la Secretaría encuentre los formatos desde `Configuración`, vea cuáles ti
 | `POST /documents/templates/:code/file` | existe | `documents.controller.ts:69-79`, `CONFIG_PLANTILLAS`; 404 si el formato no existe o está inactivo |
 | `GET /documents/templates/:code/download` | existe | `documents.controller.ts:44-57`; `{ downloadUrl }` (900 s) dentro de `{ data }`; 404 sin archivo |
 | activar o desactivar | **FALTA** | sin endpoint (D10) |
+| `GET /api/sistema/parametros` | existe | Backend SIS01 en `dev`: lista de `{ clave, valor, descripcion, tipoDato, unidad, minimo, maximo, alcance, actualizadoPor, fechaActualizacion, valido }` |
+| `PUT /api/sistema/parametros/:clave` | existe | Backend SIS01 en `dev`: body `{ valor }`; devuelve `{ clave, valorAnterior, valor, unidad, alcance, actualizadoPor, fechaActualizacion }` o `200` con mensaje `El valor no cambió.`; errores `400`, `403`, `404` |
 
 ## 7. Criterios de aceptación (EARS)
 
@@ -78,10 +93,15 @@ Que la Secretaría encuentre los formatos desde `Configuración`, vea cuáles ti
 - **F08-4 (D6):** `Descargar` **debe** abrir la pestaña en el clic antes de pedir la URL, con `opener` en `null`, y llevarla solo a una URL `https:` (o `http:` local); **si** falla, **debe** cerrar la pestaña y mostrar el texto de D6. Ninguna pantalla **debe** abrir `/documents/templates/{code}/download` sin la sesión.
 - **F08-5 (D7):** **si** el código ya está en la lista, la pantalla **debe** mostrar `Ya existe un formato con el código {código}.` y **no debe** llamar al backend.
 - **F08-6 (D9):** en Subsanación, `Formato de Respuestas a Evaluadores` **debe** ser un `<button type="button">` que descarga con D6.
+- **F08-7 (P-D1):** **cuando** la SECRETARIA con `CONFIG_PARAMETROS` abra `/configuracion/parametros`, la pantalla **debe** mostrar la pestaña `Parámetros` activa; **si** el usuario no tiene `CONFIG_PARAMETROS`, la pestaña **no debe** mostrarse y la ruta **no debe** permitir el acceso.
+- **F08-8 (P-D3, P-D4):** los 10 parámetros **deben** mostrarse agrupados en las 4 secciones con su nombre legible, valor + unidad, rango, chip de alcance, `fechaHoraEcuador` + `actualizadoPor` (o `Sin cambios desde la instalación`) y chip rojo cuando `valido === false`.
+- **F08-9 (P-D5):** al editar un parámetro, el diálogo **debe** pedir confirmación mostrando `¿Cambiar {nombre} de {A} a {B}?` y el texto de alcance antes de llamar al `PUT` con entero; tras guardar con cambio, **debe** cerrar el diálogo y recargar el `GET`; si el backend responde `El valor no cambió.`, **debe** cerrar sin error.
+- **F08-10 (P-D5):** ante un error 400/403/404 del `PUT`, el diálogo **debe** permanecer abierto y mostrar el mensaje del servidor tal cual en `role="alert"`.
+- **F08-11 (P-D6):** mientras carga **debe** mostrarse `Cargando los parámetros…`; si falla el `GET`, `No pudimos cargar los parámetros.` con botón `Reintentar`.
 
 ## 8. Pendientes
 
 | # | Qué | Estado |
 |---|---|---|
 | P1 | Validaciones y activar o desactivar en el backend (D10) | Tarea del backend `Por hacer` en `tasks.md` |
-| P2 | Plazos y reportes de F08 | Sin tarea todavía |
+| P2 | Reportes de F08 (plazos cubiertos por CF2 / TSK-SIS01-F) | Sin tarea todavía |

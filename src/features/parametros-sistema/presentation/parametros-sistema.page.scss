@@ -1,0 +1,120 @@
+:host {
+  display: block;
+}
+
+.param-page {
+  display: grid;
+  gap: 24px;
+  max-width: 1080px;
+  font-family: var(--font-content);
+  color: var(--c-text);
+}
+
+.param-grupos {
+  display: grid;
+  gap: 28px;
+}
+
+.param-grupo {
+  display: grid;
+  gap: 12px;
+}
+
+.param-grupo__titulo {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--c-text);
+}
+
+.param-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.param-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card);
+}
+
+.param-card__top {
+  display: grid;
+  gap: 6px;
+}
+
+.param-card__nombre {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--c-text);
+}
+
+.param-card__valor {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+}
+
+.param-card__numero {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--c-primary);
+}
+
+.param-card__unidad {
+  font-size: 0.9375rem;
+  color: var(--c-text-2);
+}
+
+.param-card__rango,
+.param-card__ayuda {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--c-text-2);
+}
+
+.param-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.param-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--c-border);
+}
+
+.param-card__edicion {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--c-text-2);
+}
+
+.param-card__editar {
+  min-height: var(--min-h-action);
+  padding: 0 14px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--c-primary);
+  background: var(--c-surface);
+  border: 1px solid var(--c-primary);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  flex-shrink: 0;
+
+  &:focus-visible {
+    outline: 2px solid var(--c-primary);
+    outline-offset: 2px;
+  }
+}

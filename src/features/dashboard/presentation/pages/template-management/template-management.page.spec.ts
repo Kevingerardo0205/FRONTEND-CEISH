@@ -3,6 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { Observable, Subject, defer, of, throwError, EMPTY } from 'rxjs';
 
 import { TemplateManagementPage } from './template-management.page';
+import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { LoadTemplatesUseCase } from '@features/documents/application/use-cases/load-templates.use-case';
 import { CreateTemplateUseCase } from '@features/documents/application/use-cases/create-template.use-case';
 import { UploadTemplateFileUseCase } from '@features/documents/application/use-cases/upload-template-file.use-case';
@@ -49,6 +50,7 @@ describe('TemplateManagementPage — Formatos (F08 CF1)', () => {
       imports: [TemplateManagementPage],
       providers: [
         provideRouter([]),
+        { provide: AuthFacade, useValue: { hasPermission: () => false } },
         { provide: LoadTemplatesUseCase, useValue: { execute: load } },
         { provide: CreateTemplateUseCase, useValue: { execute: create } },
         { provide: UploadTemplateFileUseCase, useValue: { execute: upload } },
