@@ -24,7 +24,6 @@ import {
   SubidaArchivoError,
   TipoSolicitud,
   exigeSolicitudes,
-  PERIODOS_SEGUIMIENTO,
 } from '@domain/entities/resolucion-contexto.entity';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import { mensajeDeErrorResolucion } from '@infrastructure/mappers/resolucion-contexto.mapper';
@@ -66,8 +65,18 @@ export const TEXTO_REEMPLAZO_NO_DISPONIBLE = 'El reemplazo de esta carta aún no
 export const TEXTO_CONFIRMACION =
   'Al registrar se crea una nueva versión del protocolo para su subsanación. Por ahora esta carta no se podrá reemplazar.';
 export const TEXTO_ERROR_OPCIONES = 'No se pudieron cargar los documentos que se pueden solicitar.';
-/** TSK-016-SG01b: aviso cuando falta elegir la periodicidad con APROBADO_DEFINITIVO. */
-export const AVISO_PERIODICIDAD_REQUERIDA = 'Elija la periodicidad de los informes de avance.';
+/** TSK-016-SG03c: aviso cuando falta o es inválida la duración del proyecto con APROBADO_DEFINITIVO. */
+export const AVISO_DURACION_REQUERIDA = 'Ingrese la duración del proyecto en meses (entre 3 y 120).';
+
+const ENTERO_RE = /^-?\d+$/;
+
+function parsearEnteroEnRango(texto: string, min: number, max: number): number | null {
+  const limpio = texto.trim();
+  if (!ENTERO_RE.test(limpio)) return null;
+  const n = Number(limpio);
+  if (!Number.isSafeInteger(n) || n < min || n > max) return null;
+  return n;
+}
 
 type EstadoCarga = 'cargando' | 'listo' | 'vacio' | 'error';
 
@@ -211,31 +220,68 @@ function convieneRecargar(error: unknown): boolean {
                           <span data-testid="vigencia-fija">1 año calendario</span>
                         </div>
                         <label>
-                          Informes de avance
-                          <select
-                            class="resolucion-etapa__select"
-                            data-testid="select-periodicidad"
-                            [value]="followUpPeriodDays() ?? ''"
-                            (change)="onPeriodicidadChange($event)"
-                          >
-                            <option value="">— Seleccione —</option>
-                            @for (p of periodosDisponibles; track p.dias) {
-                              <option [value]="p.dias">{{ p.etiqueta }}</option>
-                            }
-                          </select>
+                          Duración del proyecto (meses)
+                          <input
+                            type="number"
+                            step="1"
+                            min="3"
+                            max="120"
+                            class="resolucion-etapa__input"
+                            data-testid="input-duracion-meses"
+                            [value]="duracionTexto()"
+                            (input)="onDuracionInput($event)"
+                            (wheel)="bloquearRueda($event)"
+                            [attr.aria-invalid]="!duracionValida()"
+                          />
                         </label>
+                        @if (duracionTexto().trim() !== '' && !duracionValida()) {
+                          <p class="resolucion-etapa__error" role="alert" data-testid="error-duracion">
+                            Ingrese un número entero entre 3 y 120 meses.
+                          </p>
+                        }
+                        <label class="resolucion-etapa__check">
+                          <input
+                            type="checkbox"
+                            data-testid="check-frecuencia-manual"
+                            [checked]="frecuenciaManual()"
+                            (change)="onFrecuenciaManualChange($event)"
+                          />
+                          El comité fija una frecuencia manual de seguimiento
+                        </label>
+                        @if (frecuenciaManual()) {
+                          <label>
+                            Frecuencia de seguimiento (días)
+                            <input
+                              type="number"
+                              step="1"
+                              min="1"
+                              max="365"
+                              class="resolucion-etapa__input"
+                              data-testid="input-frecuencia-dias"
+                              [value]="frecuenciaTexto()"
+                              (input)="onFrecuenciaInput($event)"
+                              (wheel)="bloquearRueda($event)"
+                              [attr.aria-invalid]="!frecuenciaValida()"
+                            />
+                          </label>
+                          @if (frecuenciaTexto().trim() !== '' && !frecuenciaValida()) {
+                            <p class="resolucion-etapa__error" role="alert" data-testid="error-frecuencia">
+                              Ingrese un número entero entre 1 y 365 días.
+                            </p>
+                          }
+                        }
                       </fieldset>
                     }
-                    @if (c.resultado === 'APROBADO_DEFINITIVO' && followUpPeriodDays() === null) {
+                    @if (c.resultado === 'APROBADO_DEFINITIVO' && !duracionValida()) {
                       <p class="resolucion-etapa__aviso-periodicidad" role="note" data-testid="aviso-periodicidad">
-                        {{ avisoPeriodicidadRequerida }}
+                        {{ avisoDuracionRequerida }}
                       </p>
                     }
                     <button
                       type="submit"
                       class="resolucion-etapa__boton"
-                      [disabled]="ocupado() || (c.resultado === 'APROBADO_DEFINITIVO' && followUpPeriodDays() === null)"
-                      [attr.title]="c.resultado === 'APROBADO_DEFINITIVO' && followUpPeriodDays() === null ? avisoPeriodicidadRequerida : null"
+                      [disabled]="ocupado() || !datosSeguimientoValidos(c)"
+                      [attr.title]="!datosSeguimientoValidos(c) ? avisoDuracionRequerida : null"
                     >
                       {{ ocupado() ? 'Subiendo…' : 'Subir carta' }}
                     </button>
@@ -395,11 +441,15 @@ export class ResolutionStagePage implements OnInit {
   readonly textoReemplazoNoDisponible = TEXTO_REEMPLAZO_NO_DISPONIBLE;
   readonly textoConfirmacion = TEXTO_CONFIRMACION;
 
-  /** TSK-016-SG01b: periodicidad seleccionada en días (null = sin selección). */
-  readonly followUpPeriodDays = signal<number | null>(null);
-  /** TSK-016-SG01b: opciones del desplegable, tomadas de la constante de dominio. */
-  readonly periodosDisponibles = PERIODOS_SEGUIMIENTO;
-  readonly avisoPeriodicidadRequerida = AVISO_PERIODICIDAD_REQUERIDA;
+  /** TSK-016-SG03c: duración del proyecto en meses (3–120) y frecuencia manual opcional (1–365). */
+  readonly duracionTexto = signal('');
+  readonly frecuenciaManual = signal(false);
+  readonly frecuenciaTexto = signal('');
+  readonly duracionMeses = computed(() => parsearEnteroEnRango(this.duracionTexto(), 3, 120));
+  readonly duracionValida = computed(() => this.duracionMeses() !== null);
+  readonly frecuenciaDias = computed(() => parsearEnteroEnRango(this.frecuenciaTexto(), 1, 365));
+  readonly frecuenciaValida = computed(() => !this.frecuenciaManual() || this.frecuenciaDias() !== null);
+  readonly avisoDuracionRequerida = AVISO_DURACION_REQUERIDA;
 
   ngOnInit(): void {
     const parent = this.route.parent;
@@ -543,7 +593,11 @@ export class ResolutionStagePage implements OnInit {
         motivoReemplazo: this.motivoReemplazo.value,
         resultado: c.resultado,
         solicitudes: this.seleccion(),
-        followUpPeriodDays: this.followUpPeriodDays(),
+        projectDurationMonths: c.resultado === 'APROBADO_DEFINITIVO' ? this.duracionMeses() : null,
+        followUpPeriodDays:
+          c.resultado === 'APROBADO_DEFINITIVO' && this.frecuenciaManual()
+            ? this.frecuenciaDias()
+            : null,
       })
       .subscribe({
         next: () => {
@@ -571,10 +625,26 @@ export class ResolutionStagePage implements OnInit {
     ].filter((grupo) => grupo.nombres.length > 0);
   }
 
-  /** TSK-016-SG01b: actualiza la periodicidad elegida en el desplegable. */
-  onPeriodicidadChange(event: Event): void {
-    const valor = (event.target as HTMLSelectElement).value;
-    this.followUpPeriodDays.set(valor === '' ? null : Number(valor));
+  datosSeguimientoValidos(c: ConvocatoriaContexto): boolean {
+    return c.resultado !== 'APROBADO_DEFINITIVO' || (this.duracionValida() && this.frecuenciaValida());
+  }
+
+  onDuracionInput(event: Event): void {
+    this.duracionTexto.set((event.target as HTMLInputElement).value);
+  }
+
+  onFrecuenciaManualChange(event: Event): void {
+    const marcada = (event.target as HTMLInputElement).checked;
+    this.frecuenciaManual.set(marcada);
+    if (!marcada) this.frecuenciaTexto.set('');
+  }
+
+  onFrecuenciaInput(event: Event): void {
+    this.frecuenciaTexto.set((event.target as HTMLInputElement).value);
+  }
+
+  bloquearRueda(event: WheelEvent): void {
+    (event.target as HTMLElement | null)?.blur();
   }
 
   private limpiarFormulario(): void {
@@ -584,7 +654,9 @@ export class ResolutionStagePage implements OnInit {
     this.opciones.set(null);
     this.opcionesDe = '';
     this.confirmacion.set(null);
-    this.followUpPeriodDays.set(null);
+    this.duracionTexto.set('');
+    this.frecuenciaManual.set(false);
+    this.frecuenciaTexto.set('');
   }
 
   descargarCarta(claveArchivo: string): void {

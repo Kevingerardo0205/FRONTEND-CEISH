@@ -15,6 +15,7 @@ const dtoBase: AgendaProtocoloDto = {
   fechaAprobacion: '2025-12-01',
   fechaVencimientoAprobacion: '2027-12-01',
   periodoSeguimientoDias: 90,
+  duracionProyectoMeses: 14,
   hitos: [
     {
       id: 'hito-1',
@@ -44,6 +45,12 @@ describe('FollowUpMapper.toAgendaProtocolo', () => {
     expect(agenda.codigoCeish).toBe('CEISH-2026-001');
     expect(agenda.titulo).toBe('Estudio A');
     expect(agenda.periodoSeguimientoDias).toBe(90);
+    expect(agenda.duracionProyectoMeses).toBe(14);
+  });
+
+  it('acepta duracionProyectoMeses null o ausente', () => {
+    const agenda = FollowUpMapper.toAgendaProtocolo({ ...dtoBase, duracionProyectoMeses: null });
+    expect(agenda.duracionProyectoMeses).toBeNull();
   });
 
   it('mapea la lista de hitos preservando el orden', () => {

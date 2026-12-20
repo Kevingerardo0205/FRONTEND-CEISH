@@ -66,6 +66,9 @@ interface EstadoSubida {
             {{ agenda()!.codigoCeish ? agenda()!.codigoCeish + ' — ' : '' }}{{ agenda()!.titulo }}
           </p>
           <p class="follow-up-stage__meta">
+            @if (agenda()!.duracionProyectoMeses !== null) {
+              Duración: {{ agenda()!.duracionProyectoMeses }} meses ·
+            }
             Período de seguimiento: {{ agenda()!.periodoSeguimientoDias }} días ·
             Aprobado el {{ agenda()!.fechaAprobacion | date: 'dd/MM/yyyy' }} ·
             Vence el {{ agenda()!.fechaVencimientoAprobacion | date: 'dd/MM/yyyy' }}

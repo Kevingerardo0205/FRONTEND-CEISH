@@ -51,12 +51,14 @@ describe('AgendaProtocolo (estructura)', () => {
     fechaAprobacion: '2025-12-01',
     fechaVencimientoAprobacion: '2027-12-01',
     periodoSeguimientoDias: 90,
+    duracionProyectoMeses: 12,
     hitos: [hito],
   };
 
   it('conserva todos los campos de la agenda sin mutación', () => {
     expect(agenda.protocolId).toBe('proto-1');
     expect(agenda.codigoCeish).toBe('CEISH-2026-001');
+    expect(agenda.duracionProyectoMeses).toBe(12);
     expect(agenda.hitos.length).toBe(1);
   });
 

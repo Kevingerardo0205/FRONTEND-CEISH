@@ -28,5 +28,6 @@ export interface AgendaProtocolo {
   readonly fechaAprobacion: string;
   readonly fechaVencimientoAprobacion: string;
   readonly periodoSeguimientoDias: number;
+  readonly duracionProyectoMeses: number | null;
   readonly hitos: readonly HitoSeguimiento[];
 }
