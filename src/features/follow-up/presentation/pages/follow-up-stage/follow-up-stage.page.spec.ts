@@ -27,6 +27,7 @@ const agendaFixture: AgendaProtocolo = {
   fechaAprobacion: '2025-12-01',
   fechaVencimientoAprobacion: '2027-12-01',
   periodoSeguimientoDias: 90,
+  duracionProyectoMeses: 12,
   hitos: [hitoBase],
 };
 
@@ -314,5 +315,18 @@ describe('FollowUpStagePage', () => {
     const alertEl = el.querySelector('[role="alert"].hito-card__error');
     expect(alertEl).not.toBeNull();
     expect(alertEl?.textContent).toContain(errorMsg);
+  });
+
+  it('muestra la duración del proyecto cuando duracionProyectoMeses es number y la oculta cuando es null', async () => {
+    const fixture = await createFixture();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Duración: 12 meses ·');
+
+    const useCase = TestBed.inject(ObtenerAgendaUseCase) as unknown as MockObtenerAgenda;
+    useCase.execute.and.returnValue(of({ ...agendaFixture, duracionProyectoMeses: null }));
+    fixture.componentInstance.recargarAgenda();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Duración:');
   });
 });

@@ -29,6 +29,7 @@ export interface AgendaProtocoloDto {
   fechaAprobacion: string;
   fechaVencimientoAprobacion: string;
   periodoSeguimientoDias: number;
+  duracionProyectoMeses?: number | null;
   hitos: HitoSeguimientoDto[];
 }
 
@@ -41,6 +42,7 @@ export class FollowUpMapper {
       fechaAprobacion: dto.fechaAprobacion,
       fechaVencimientoAprobacion: dto.fechaVencimientoAprobacion,
       periodoSeguimientoDias: dto.periodoSeguimientoDias,
+      duracionProyectoMeses: dto.duracionProyectoMeses ?? null,
       hitos: dto.hitos.map((h) => FollowUpMapper.toHitoSeguimiento(h)),
     };
   }

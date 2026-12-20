@@ -11,6 +11,7 @@ const agendaFixture: AgendaProtocolo = {
   fechaAprobacion: '2025-12-01',
   fechaVencimientoAprobacion: '2027-12-01',
   periodoSeguimientoDias: 90,
+  duracionProyectoMeses: 12,
   hitos: [],
 };
 

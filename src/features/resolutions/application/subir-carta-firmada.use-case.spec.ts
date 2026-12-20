@@ -228,22 +228,31 @@ describe('SubirCartaFirmadaUseCase', () => {
     expect(port.registrarCarta).toHaveBeenCalledTimes(3);
   });
 
-  // TSK-016-SG01b — periodicidad de seguimiento
-  it('SG01b-UC-01: APROBADO_DEFINITIVO con followUpPeriodDays envía el campo en el cuerpo', () => {
-    useCase.execute(entrada({ resultado: 'APROBADO_DEFINITIVO', followUpPeriodDays: 180 })).subscribe();
+  // TSK-016-SG03c — duración del proyecto y frecuencia manual opcional
+  it('SG01b-UC-01: APROBADO_DEFINITIVO con projectDurationMonths y followUpPeriodDays envía ambos campos', () => {
+    useCase
+      .execute(entrada({ resultado: 'APROBADO_DEFINITIVO', projectDurationMonths: 14, followUpPeriodDays: 180 }))
+      .subscribe();
     const cuerpo = port.registrarCarta.calls.mostRecent().args[2];
+    expect(cuerpo['projectDurationMonths']).toBe(14);
     expect(cuerpo['followUpPeriodDays']).toBe(180);
   });
 
-  it('SG01b-UC-02: APROBADO_DEFINITIVO sin followUpPeriodDays NO envía la clave', () => {
-    useCase.execute(entrada({ resultado: 'APROBADO_DEFINITIVO', followUpPeriodDays: null })).subscribe();
+  it('SG01b-UC-02: APROBADO_DEFINITIVO sin followUpPeriodDays envía projectDurationMonths y NO envía followUpPeriodDays', () => {
+    useCase
+      .execute(entrada({ resultado: 'APROBADO_DEFINITIVO', projectDurationMonths: 8, followUpPeriodDays: null }))
+      .subscribe();
     const cuerpo = port.registrarCarta.calls.mostRecent().args[2];
+    expect(cuerpo['projectDurationMonths']).toBe(8);
     expect('followUpPeriodDays' in cuerpo).toBeFalse();
   });
 
-  it('SG01b-UC-03: NO_APROBADO con followUpPeriodDays NO envía la clave aunque venga en la entrada', () => {
-    useCase.execute(entrada({ resultado: 'NO_APROBADO', followUpPeriodDays: 90 })).subscribe();
+  it('SG01b-UC-03: NO_APROBADO NO envía projectDurationMonths ni followUpPeriodDays aunque vengan en la entrada', () => {
+    useCase
+      .execute(entrada({ resultado: 'NO_APROBADO', projectDurationMonths: 12, followUpPeriodDays: 90 }))
+      .subscribe();
     const cuerpo = port.registrarCarta.calls.mostRecent().args[2];
+    expect('projectDurationMonths' in cuerpo).toBeFalse();
     expect('followUpPeriodDays' in cuerpo).toBeFalse();
   });
 });

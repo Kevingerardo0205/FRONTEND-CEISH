@@ -29,7 +29,9 @@ export interface SubirCartaEntrada {
   resultado: ResultadoPleno | null;
   /** Marcas de la Secretaría; solo se envían con «aprobado con condición». */
   solicitudes?: readonly MarcaSolicitud[];
-  /** TSK-016-SG01b: periodicidad de seguimiento (90, 180 o 365). Solo se envía con APROBADO_DEFINITIVO. */
+  /** TSK-016-SG03c: duración del proyecto en meses (3 a 120). Solo se envía con APROBADO_DEFINITIVO. */
+  projectDurationMonths?: number | null;
+  /** TSK-016-SG03c: frecuencia manual de seguimiento en días (1 a 365). Solo se envía con APROBADO_DEFINITIVO si está marcada. */
   followUpPeriodDays?: number | null;
 }
 
@@ -93,7 +95,12 @@ export class SubirCartaFirmadaUseCase {
                   ...(exigeSolicitudes(entrada.resultado)
                     ? { solicitudes: marcas.map(solicitudDeMarca) }
                     : {}),
-                  // TSK-016-SG01b: solo con APROBADO_DEFINITIVO y cuando el valor está presente.
+                  // TSK-016-SG03c: con APROBADO_DEFINITIVO, projectDurationMonths siempre y followUpPeriodDays solo si viene definido.
+                  ...(entrada.resultado === 'APROBADO_DEFINITIVO' &&
+                  entrada.projectDurationMonths !== null &&
+                  entrada.projectDurationMonths !== undefined
+                    ? { projectDurationMonths: entrada.projectDurationMonths }
+                    : {}),
                   ...(entrada.resultado === 'APROBADO_DEFINITIVO' &&
                   entrada.followUpPeriodDays !== null &&
                   entrada.followUpPeriodDays !== undefined

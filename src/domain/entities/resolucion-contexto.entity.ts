@@ -142,7 +142,9 @@ export interface RegistrarCartaBody {
   motivoReemplazo?: string;
   /** Solo con resultado «aprobado con condición». */
   solicitudes?: SolicitudRequisito[];
-  /** TSK-016-SG01b: solo con APROBADO_DEFINITIVO (90, 180 o 365). El backend lo admite como opcional. */
+  /** TSK-016-SG03c: solo con APROBADO_DEFINITIVO (entero 3 a 120). */
+  projectDurationMonths?: number;
+  /** TSK-016-SG03c: solo con APROBADO_DEFINITIVO si se fija frecuencia manual (entero 1 a 365). */
   followUpPeriodDays?: number;
 }
 
