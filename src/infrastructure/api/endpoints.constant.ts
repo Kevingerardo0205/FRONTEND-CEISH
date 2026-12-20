@@ -91,6 +91,10 @@ export const ENDPOINTS = {
   SECRETARIA: {
     PENDIENTES: '/secretaria/pendientes', // spec-003 v1.5.2, RF-ALR.f.5 (?filtro=todos|vencidos|hoy|semana)
   },
+  SISTEMA: {
+    PARAMETROS: '/sistema/parametros',
+    PARAMETRO_POR_CLAVE: (clave: string) => `/sistema/parametros/${encodeURIComponent(clave)}`,
+  },
   FOLLOW_UP: {
     SCHEDULE: (protocolId: string) => `/follow-up/protocols/${protocolId}/schedule`,
     UPLOAD_URL: (protocolId: string, hitoId: string) =>

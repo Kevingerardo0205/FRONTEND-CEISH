@@ -15,6 +15,7 @@ import {
   SendConfirmationEmailUseCase,
 } from '@features/dashboard/use-cases';
 import { IUserAdminRepositoryPort } from '@domain/ports/user-admin-repository.port';
+import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { GetSecurityCatalogUseCase } from '../../../security/application/security.use-cases';
 import { UserManagementPage } from './user-management.page';
 
@@ -95,6 +96,7 @@ describe('UserManagementPage', () => {
     await TestBed.configureTestingModule({
       imports: [UserManagementPage, NoopAnimationsModule],
       providers: [
+        { provide: AuthFacade, useValue: { hasPermission: () => false } },
         { provide: GetUsersAdminUseCase, useValue: mockGetUsers },
         { provide: RegisterUserAdminUseCase, useValue: mockRegisterUser },
         { provide: UpdateUserAdminUseCase, useValue: mockUpdateUser },
