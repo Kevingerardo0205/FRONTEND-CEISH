@@ -28,6 +28,8 @@ import { esSubible, labelEstadoHito } from '../../../domain/value-objects/estado
 import { labelTipoHito } from '@domain/value-objects/tipo-hito.vo';
 import { ObtenerAgendaUseCase } from '../../../application/obtener-agenda.use-case';
 import { SubirInformeHitoUseCase } from '../../../application/subir-informe-hito.use-case';
+import { OtorgarProrrogaUseCase } from '../../../application/otorgar-prorroga.use-case';
+import { OtorgarProrrogaDialogComponent } from '../../components/otorgar-prorroga.dialog';
 
 type EstadoCarga = 'cargando' | 'listo' | 'vacio' | 'error';
 
@@ -41,12 +43,14 @@ interface EstadoSubida {
   selector: 'app-follow-up-stage',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [OtorgarProrrogaUseCase],
   imports: [
     DatePipe,
     StatusChipComponent,
     LoadingStateComponent,
     EmptyStateComponent,
     ErrorStateComponent,
+    OtorgarProrrogaDialogComponent,
   ],
   template: `
     @if (estadoCarga() === 'cargando') {
@@ -153,11 +157,56 @@ interface EstadoSubida {
                     }
                   </div>
                 }
+
+                @if (esSecretaria() && hito.estado === 'VENCIDO') {
+                  <div class="hito-card__accion">
+                    <button
+                      class="btn btn--secondary"
+                      type="button"
+                      [disabled]="hito.cantidadProrrogas >= 3"
+                      [attr.title]="hito.cantidadProrrogas >= 3 ? 'Este hito ya alcanzó el máximo de 3 prórrogas.' : null"
+                      (click)="abrirDialogoProrroga(hito)">
+                      Otorgar prórroga
+                    </button>
+                    @if (hito.cantidadProrrogas >= 3) {
+                      <span class="hito-card__limite">Máximo de 3 prórrogas alcanzado.</span>
+                    }
+                  </div>
+                }
+
+                @if (hito.prorrogas.length > 0) {
+                  <table class="hito-card__prorrogas" aria-label="Prórrogas otorgadas">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Período</th>
+                        <th>Días</th>
+                        <th>Motivo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (p of hito.prorrogas; track p.numeroProrroga) {
+                        <tr>
+                          <td>{{ p.numeroProrroga }}</td>
+                          <td>{{ p.fechaInicio | date: 'dd/MM/yyyy' }}–{{ p.fechaFin | date: 'dd/MM/yyyy' }}</td>
+                          <td>{{ p.diasOtorgados }}</td>
+                          <td>{{ p.motivo || '—' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
               </article>
             </li>
           }
         </ul>
       </section>
+
+      <app-otorgar-prorroga-dialog
+        [protocolId]="protocolId"
+        [hito]="hitoParaProrroga()"
+        (otorgada)="alOtorgarProrroga()"
+        (cerrado)="cerrarDialogoProrroga()" />
     }
   `,
   styles: [`
@@ -190,6 +239,10 @@ interface EstadoSubida {
     .hito-card__progreso { display: flex; flex-direction: column; gap: 0.25rem; }
     .hito-card__progreso progress { width: 100%; }
     .hito-card__error { margin: 0; padding: 0.5rem 0.75rem; background: var(--c-error-bg, #fef2f2); border: 1px solid var(--c-error-border, #fca5a5); border-radius: var(--radius-sm, 0.25rem); font-size: 0.875rem; color: var(--c-error-text, #991b1b); }
+    .hito-card__limite { font-size: 0.8125rem; color: var(--c-text-2, #666); }
+    .hito-card__prorrogas { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.8125rem; }
+    .hito-card__prorrogas th, .hito-card__prorrogas td { text-align: left; padding: 0.375rem 0.5rem; border-bottom: 1px solid var(--c-border, #e5e7eb); }
+    .hito-card__prorrogas th { font-weight: 600; color: var(--c-text-2, #666); }
   `],
 })
 export class FollowUpStagePage implements OnInit {
@@ -199,13 +252,15 @@ export class FollowUpStagePage implements OnInit {
   private readonly activeRoleFacade = inject(ActiveRoleFacade);
   private readonly destroyRef = inject(DestroyRef);
 
-  private protocolId = '';
+  protected protocolId = '';
 
   readonly estadoCarga = signal<EstadoCarga>('cargando');
   readonly agenda = signal<AgendaProtocolo | null>(null);
   readonly estadosSubida = signal<Map<string, EstadoSubida>>(new Map());
+  readonly hitoParaProrroga = signal<HitoSeguimiento | null>(null);
 
   readonly esInvestigador = computed(() => this.activeRoleFacade.activeRole() === 'INVESTIGADOR');
+  readonly esSecretaria = computed(() => this.activeRoleFacade.activeRole() === 'SECRETARIA');
 
   readonly labelTipoHito = labelTipoHito;
   readonly labelEstadoHito = labelEstadoHito;
@@ -226,7 +281,7 @@ export class FollowUpStagePage implements OnInit {
   }
 
   chipTone(hito: HitoSeguimiento): StatusTone {
-    if (hito.estado === 'VENCIDO') return 'gris';
+    if (hito.estado === 'VENCIDO') return 'rojo';
     if (hito.estado === 'PRESENTADO') return 'azul';
     if (hito.estado === 'APROBADO') return 'verde';
     if (hito.estado === 'OBSERVADO') return 'ambar';
@@ -258,6 +313,19 @@ export class FollowUpStagePage implements OnInit {
     if (!archivo) return;
     input.value = '';
     this.subirHito(hito, archivo);
+  }
+
+  abrirDialogoProrroga(hito: HitoSeguimiento): void {
+    this.hitoParaProrroga.set(hito);
+  }
+
+  cerrarDialogoProrroga(): void {
+    this.hitoParaProrroga.set(null);
+  }
+
+  alOtorgarProrroga(): void {
+    this.hitoParaProrroga.set(null);
+    this.cargarAgenda();
   }
 
   private cargarAgenda(): void {

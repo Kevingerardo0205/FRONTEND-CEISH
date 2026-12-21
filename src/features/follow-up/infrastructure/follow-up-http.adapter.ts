@@ -3,7 +3,11 @@ import { Observable, map } from 'rxjs';
 import { ApiClientService } from '@infrastructure/api/api-client.service';
 import { S3StorageService } from '@infrastructure/services/s3-storage.service';
 import { ENDPOINTS } from '@infrastructure/api/endpoints.constant';
-import { IAgendaFollowUpPort, SolicitudSubidaInforme } from '../domain/ports/IAgendaFollowUpPort';
+import {
+  IAgendaFollowUpPort,
+  OtorgarProrrogaRequest,
+  SolicitudSubidaInforme,
+} from '../domain/ports/IAgendaFollowUpPort';
 import { AgendaProtocolo } from '../domain/entities/agenda-protocolo.entity';
 import { AgendaProtocoloDto, FollowUpMapper } from './follow-up.mapper';
 
@@ -46,6 +50,16 @@ export class FollowUpHttpAdapter extends IAgendaFollowUpPort {
   enviarInforme(protocolId: string, hitoId: string, claveArchivo: string): Observable<void> {
     return this.api
       .post<void>(ENDPOINTS.FOLLOW_UP.SUBMIT(protocolId, hitoId), { claveArchivo })
+      .pipe(map(() => undefined));
+  }
+
+  otorgarProrroga(
+    protocolId: string,
+    hitoId: string,
+    body: OtorgarProrrogaRequest,
+  ): Observable<void> {
+    return this.api
+      .post<void>(ENDPOINTS.FOLLOW_UP.PRORROGA(protocolId, hitoId), body)
       .pipe(map(() => undefined));
   }
 }
