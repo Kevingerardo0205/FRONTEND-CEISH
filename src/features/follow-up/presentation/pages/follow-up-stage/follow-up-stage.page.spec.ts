@@ -334,4 +334,65 @@ describe('FollowUpStagePage', () => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Duración:');
   });
+
+  it('chipTone devuelve rojo para un hito con estado VENCIDO', async () => {
+    const fixture = await createFixture();
+    const page = fixture.componentInstance;
+    expect(page.chipTone({ ...hitoBase, estado: 'VENCIDO' })).toBe('rojo');
+  });
+
+  it('muestra el botón Otorgar prórroga solo para SECRETARIA en hito VENCIDO y lo deshabilita con 3 prórrogas', async () => {
+    const hitoVencido: HitoSeguimiento = { ...hitoBase, estado: 'VENCIDO', cantidadProrrogas: 0 };
+    const agendaVencida: AgendaProtocolo = { ...agendaFixture, hitos: [hitoVencido] };
+
+    // Como INVESTIGADOR no debe mostrarse
+    const fixtureInv = await createFixture('INVESTIGADOR');
+    const useCaseInv = TestBed.inject(ObtenerAgendaUseCase) as unknown as MockObtenerAgenda;
+    useCaseInv.execute.and.returnValue(of(agendaVencida));
+    fixtureInv.componentInstance.recargarAgenda();
+    fixtureInv.detectChanges();
+    await fixtureInv.whenStable();
+    fixtureInv.detectChanges();
+    const btnInv = Array.from(
+      (fixtureInv.nativeElement as HTMLElement).querySelectorAll('button'),
+    ).find((b) => b.textContent?.includes('Otorgar prórroga'));
+    expect(btnInv).toBeUndefined();
+
+    // Como SECRETARIA con < 3 prórrogas debe mostrarse habilitado
+    TestBed.resetTestingModule();
+    const obtenerSpy = jasmine.createSpy('execute').and.returnValue(of(agendaVencida));
+    await TestBed.configureTestingModule({
+      imports: [FollowUpStagePage],
+      providers: [
+        { provide: ActivatedRoute, useValue: buildRoute() },
+        { provide: ActiveRoleFacade, useValue: makeActiveRoleFacade('SECRETARIA') },
+        { provide: ObtenerAgendaUseCase, useValue: { execute: obtenerSpy } },
+        { provide: SubirInformeHitoUseCase, useValue: { execute: () => of({} as EventoSubida) } },
+        { provide: IAgendaFollowUpPort, useClass: MockPort },
+        OtorgarProrrogaUseCase,
+      ],
+    }).compileComponents();
+    const fixtureSec = TestBed.createComponent(FollowUpStagePage);
+    fixtureSec.detectChanges();
+    await fixtureSec.whenStable();
+    fixtureSec.detectChanges();
+    const btnSec = Array.from(
+      (fixtureSec.nativeElement as HTMLElement).querySelectorAll('button'),
+    ).find((b) => b.textContent?.includes('Otorgar prórroga')) as HTMLButtonElement | undefined;
+    expect(btnSec).toBeDefined();
+    expect(btnSec?.disabled).toBeFalse();
+
+    // Como SECRETARIA con 3 prórrogas debe mostrarse deshabilitado
+    obtenerSpy.and.returnValue(
+      of({ ...agendaFixture, hitos: [{ ...hitoVencido, cantidadProrrogas: 3 }] }),
+    );
+    fixtureSec.componentInstance.recargarAgenda();
+    fixtureSec.detectChanges();
+    await fixtureSec.whenStable();
+    fixtureSec.detectChanges();
+    const btnLimit = Array.from(
+      (fixtureSec.nativeElement as HTMLElement).querySelectorAll('button'),
+    ).find((b) => b.textContent?.includes('Otorgar prórroga')) as HTMLButtonElement | undefined;
+    expect(btnLimit?.disabled).toBeTrue();
+  });
 });
