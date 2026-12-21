@@ -1,4 +1,9 @@
-import { AgendaProtocolo, HitoSeguimiento, InformeHito } from '../domain/entities/agenda-protocolo.entity';
+import {
+  AgendaProtocolo,
+  HitoSeguimiento,
+  InformeHito,
+  ProrrogaHito,
+} from '../domain/entities/agenda-protocolo.entity';
 import { CodigoPronunciamiento, EstadoHito } from '../domain/value-objects/estado-hito.vo';
 import { TipoHito } from '@domain/value-objects/tipo-hito.vo';
 
@@ -12,6 +17,14 @@ interface InformeHitoDto {
   observacionesPleno?: string | null;
 }
 
+interface ProrrogaHitoDto {
+  numeroProrroga: number;
+  diasOtorgados: number;
+  fechaInicio: string;
+  fechaFin: string;
+  motivo?: string | null;
+}
+
 interface HitoSeguimientoDto {
   id: string;
   tipoHito: string;
@@ -20,6 +33,8 @@ interface HitoSeguimientoDto {
   estado: string;
   diasRestantes: number | null;
   informe: InformeHitoDto | null;
+  cantidadProrrogas?: number;
+  prorrogas?: ProrrogaHitoDto[];
 }
 
 export interface AgendaProtocoloDto {
@@ -56,6 +71,18 @@ export class FollowUpMapper {
       estado: dto.estado as EstadoHito,
       diasRestantes: dto.diasRestantes ?? null,
       informe: dto.informe ? FollowUpMapper.toInformeHito(dto.informe) : null,
+      cantidadProrrogas: dto.cantidadProrrogas ?? 0,
+      prorrogas: (dto.prorrogas ?? []).map((p) => FollowUpMapper.toProrrogaHito(p)),
+    };
+  }
+
+  private static toProrrogaHito(dto: ProrrogaHitoDto): ProrrogaHito {
+    return {
+      numeroProrroga: dto.numeroProrroga,
+      diasOtorgados: dto.diasOtorgados,
+      fechaInicio: dto.fechaInicio,
+      fechaFin: dto.fechaFin,
+      motivo: dto.motivo ?? null,
     };
   }
 

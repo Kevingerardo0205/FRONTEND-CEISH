@@ -20,6 +20,7 @@ class MockPort extends IAgendaFollowUpPort {
   solicitarSubidaInforme = jasmine.createSpy('solicitarSubidaInforme');
   subirArchivo = jasmine.createSpy('subirArchivo');
   enviarInforme = jasmine.createSpy('enviarInforme');
+  otorgarProrroga = jasmine.createSpy('otorgarProrroga');
 }
 
 describe('ObtenerAgendaUseCase', () => {

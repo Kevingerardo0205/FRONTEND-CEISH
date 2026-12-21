@@ -42,6 +42,8 @@ describe('AgendaProtocolo (estructura)', () => {
     estado: 'OBSERVADO',
     diasRestantes: -5,
     informe,
+    cantidadProrrogas: 0,
+    prorrogas: [],
   };
 
   const agenda: AgendaProtocolo = {

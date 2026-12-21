@@ -23,6 +23,7 @@ class MockPort extends IAgendaFollowUpPort {
     .createSpy('subirArchivo')
     .and.returnValue(of({ progress: 100, success: true }));
   enviarInforme = jasmine.createSpy('enviarInforme').and.returnValue(of(undefined));
+  otorgarProrroga = jasmine.createSpy('otorgarProrroga').and.returnValue(of(undefined));
 }
 
 // Las pruebas de validarArchivoInforme están en src/shared/utils/archivo-informe.util.spec.ts (F12 D3).

@@ -11,6 +11,14 @@ export interface InformeHito {
   readonly observacionesPleno: string | null;
 }
 
+export interface ProrrogaHito {
+  readonly numeroProrroga: number;
+  readonly diasOtorgados: number;
+  readonly fechaInicio: string;
+  readonly fechaFin: string;
+  readonly motivo: string | null;
+}
+
 export interface HitoSeguimiento {
   readonly id: string;
   readonly tipoHito: TipoHito;
@@ -19,6 +27,8 @@ export interface HitoSeguimiento {
   readonly estado: EstadoHito;
   readonly diasRestantes: number | null;
   readonly informe: InformeHito | null;
+  readonly cantidadProrrogas: number;
+  readonly prorrogas: readonly ProrrogaHito[];
 }
 
 export interface AgendaProtocolo {

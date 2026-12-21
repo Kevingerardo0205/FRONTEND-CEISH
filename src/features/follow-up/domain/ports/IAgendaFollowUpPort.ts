@@ -7,6 +7,11 @@ export interface SolicitudSubidaInforme {
   readonly tipoDocumento: string;
 }
 
+export interface OtorgarProrrogaRequest {
+  readonly dias?: number;
+  readonly motivo?: string;
+}
+
 export abstract class IAgendaFollowUpPort {
   abstract obtenerAgenda(protocolId: string): Observable<AgendaProtocolo>;
   abstract solicitarSubidaInforme(
@@ -21,5 +26,10 @@ export abstract class IAgendaFollowUpPort {
     protocolId: string,
     hitoId: string,
     claveArchivo: string,
+  ): Observable<void>;
+  abstract otorgarProrroga(
+    protocolId: string,
+    hitoId: string,
+    body: OtorgarProrrogaRequest,
   ): Observable<void>;
 }

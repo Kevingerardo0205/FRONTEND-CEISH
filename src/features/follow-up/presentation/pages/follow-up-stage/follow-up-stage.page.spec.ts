@@ -8,6 +8,7 @@ import { IAgendaFollowUpPort } from '../../../domain/ports/IAgendaFollowUpPort';
 import { AgendaProtocolo, HitoSeguimiento } from '../../../domain/entities/agenda-protocolo.entity';
 import { ObtenerAgendaUseCase } from '../../../application/obtener-agenda.use-case';
 import { SubirInformeHitoUseCase, EventoSubida } from '../../../application/subir-informe-hito.use-case';
+import { OtorgarProrrogaUseCase } from '../../../application/otorgar-prorroga.use-case';
 import { FollowUpStagePage } from './follow-up-stage.page';
 
 const hitoBase: HitoSeguimiento = {
@@ -18,6 +19,8 @@ const hitoBase: HitoSeguimiento = {
   estado: 'PENDIENTE',
   diasRestantes: 10,
   informe: null,
+  cantidadProrrogas: 0,
+  prorrogas: [],
 };
 
 const agendaFixture: AgendaProtocolo = {
@@ -44,6 +47,7 @@ class MockPort extends IAgendaFollowUpPort {
   solicitarSubidaInforme = jasmine.createSpy();
   subirArchivo = jasmine.createSpy();
   enviarInforme = jasmine.createSpy();
+  otorgarProrroga = jasmine.createSpy();
 }
 
 function makeActiveRoleFacade(role: string) {
@@ -69,6 +73,7 @@ async function createFixture(role = 'INVESTIGADOR') {
       { provide: ObtenerAgendaUseCase, useClass: MockObtenerAgenda },
       { provide: SubirInformeHitoUseCase, useClass: MockSubirInforme },
       { provide: IAgendaFollowUpPort, useClass: MockPort },
+      OtorgarProrrogaUseCase,
     ],
   }).compileComponents();
 
