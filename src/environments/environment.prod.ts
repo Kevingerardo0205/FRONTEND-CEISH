@@ -1,5 +1,5 @@
 export const environment = {
   production: true,
-  apiUrl: 'http://localhost:3002/api',
-  wsUrl: 'http://localhost:3001',
+  apiUrl: 'https://api.devkeli.us/api',
+  wsUrl: 'http://localhost:3001'
 };
