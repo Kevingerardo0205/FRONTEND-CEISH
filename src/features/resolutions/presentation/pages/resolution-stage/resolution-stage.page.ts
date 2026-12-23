@@ -214,14 +214,18 @@ function convieneRecargar(error: unknown): boolean {
                     }
                     @if (c.resultado === 'APROBADO_DEFINITIVO') {
                       <fieldset class="resolucion-etapa__periodicidad" data-testid="bloque-periodicidad">
-                        <legend>Datos de seguimiento</legend>
+                        <legend class="resolucion-etapa__periodicidad-legend">Datos de seguimiento</legend>
+                        <h5 class="resolucion-etapa__periodicidad-titulo">Datos de seguimiento</h5>
                         <div class="resolucion-etapa__dato-ro">
                           <span class="resolucion-etapa__dato-label">Vigencia</span>
-                          <span data-testid="vigencia-fija">1 año calendario</span>
+                          <span class="resolucion-etapa__dato-valor" data-testid="vigencia-fija">1 año calendario</span>
                         </div>
-                        <label>
-                          Duración del proyecto (meses)
+                        <div class="resolucion-etapa__campo">
+                          <label class="resolucion-etapa__campo-label" for="duracion-meses">
+                            Duración del proyecto (meses)
+                          </label>
                           <input
+                            id="duracion-meses"
                             type="number"
                             step="1"
                             min="3"
@@ -233,12 +237,17 @@ function convieneRecargar(error: unknown): boolean {
                             (wheel)="bloquearRueda($event)"
                             [attr.aria-invalid]="!duracionValida()"
                           />
-                        </label>
-                        @if (duracionTexto().trim() !== '' && !duracionValida()) {
-                          <p class="resolucion-etapa__error" role="alert" data-testid="error-duracion">
-                            Ingrese un número entero entre 3 y 120 meses.
-                          </p>
-                        }
+                          @if (!duracionValida()) {
+                            <p class="resolucion-etapa__aviso-periodicidad" role="note" data-testid="aviso-periodicidad">
+                              {{ avisoDuracionRequerida }}
+                            </p>
+                          }
+                          @if (duracionTexto().trim() !== '' && !duracionValida()) {
+                            <p class="resolucion-etapa__error" role="alert" data-testid="error-duracion">
+                              Ingrese un número entero entre 3 y 120 meses.
+                            </p>
+                          }
+                        </div>
                         <label class="resolucion-etapa__check">
                           <input
                             type="checkbox"
@@ -246,12 +255,15 @@ function convieneRecargar(error: unknown): boolean {
                             [checked]="frecuenciaManual()"
                             (change)="onFrecuenciaManualChange($event)"
                           />
-                          El comité fija una frecuencia manual de seguimiento
+                          <span class="resolucion-etapa__check-texto">El comité fija una frecuencia manual de seguimiento</span>
                         </label>
                         @if (frecuenciaManual()) {
-                          <label>
-                            Frecuencia de seguimiento (días)
+                          <div class="resolucion-etapa__campo resolucion-etapa__campo--condicional">
+                            <label class="resolucion-etapa__campo-label" for="frecuencia-dias">
+                              Frecuencia de seguimiento (días)
+                            </label>
                             <input
+                              id="frecuencia-dias"
                               type="number"
                               step="1"
                               min="1"
@@ -263,19 +275,14 @@ function convieneRecargar(error: unknown): boolean {
                               (wheel)="bloquearRueda($event)"
                               [attr.aria-invalid]="!frecuenciaValida()"
                             />
-                          </label>
-                          @if (frecuenciaTexto().trim() !== '' && !frecuenciaValida()) {
-                            <p class="resolucion-etapa__error" role="alert" data-testid="error-frecuencia">
-                              Ingrese un número entero entre 1 y 365 días.
-                            </p>
-                          }
+                            @if (frecuenciaTexto().trim() !== '' && !frecuenciaValida()) {
+                              <p class="resolucion-etapa__error" role="alert" data-testid="error-frecuencia">
+                                Ingrese un número entero entre 1 y 365 días.
+                              </p>
+                            }
+                          </div>
                         }
                       </fieldset>
-                    }
-                    @if (c.resultado === 'APROBADO_DEFINITIVO' && !duracionValida()) {
-                      <p class="resolucion-etapa__aviso-periodicidad" role="note" data-testid="aviso-periodicidad">
-                        {{ avisoDuracionRequerida }}
-                      </p>
                     }
                     <button
                       type="submit"
@@ -394,6 +401,76 @@ function convieneRecargar(error: unknown): boolean {
     .resolucion-etapa__boton:disabled { opacity: .6; cursor: default; }
     .resolucion-etapa__aviso { margin-top: .75rem; font-weight: 600; }
     .resolucion-etapa__historial { margin-top: 1.5rem; }
+    .resolucion-etapa__periodicidad {
+      display: grid;
+      gap: 1rem;
+      margin: .5rem 0 0;
+      padding: 1rem;
+      border: 1px solid var(--c-border);
+      border-radius: var(--radius-card);
+      background: var(--c-surface);
+    }
+    .resolucion-etapa__periodicidad-legend {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .resolucion-etapa__periodicidad-titulo {
+      margin: 0;
+      font-size: .95rem;
+      font-weight: 700;
+      color: var(--c-text);
+    }
+    .resolucion-etapa__dato-ro {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: .25rem .75rem;
+      padding: .5rem .75rem;
+      border-radius: var(--radius-card);
+      background: var(--c-bg, #f8fafc);
+    }
+    .resolucion-etapa__dato-label {
+      color: var(--c-text-2);
+      font-size: .8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+    .resolucion-etapa__dato-valor { color: var(--c-text); font-weight: 600; }
+    .resolucion-etapa__campo { display: grid; gap: .25rem; }
+    .resolucion-etapa__campo--condicional { margin-top: .5rem; }
+    .resolucion-etapa__campo-label {
+      display: block;
+      color: var(--c-text);
+      font-weight: 600;
+      font-size: .9rem;
+    }
+    .resolucion-etapa__periodicidad .resolucion-etapa__input {
+      width: 100%;
+      max-width: 14rem;
+      padding: .4rem .5rem;
+      border: 1px solid var(--c-border);
+      border-radius: var(--radius-card);
+      background: var(--c-surface);
+      color: var(--c-text);
+    }
+    .resolucion-etapa__check {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      grid-template-columns: none;
+    }
+    .resolucion-etapa__check input[type="checkbox"] { margin: 0; flex: 0 0 auto; }
+    .resolucion-etapa__check-texto { color: var(--c-text); font-weight: 500; }
+    .resolucion-etapa__aviso-periodicidad { margin: .25rem 0 0; color: var(--c-text-2); font-size: .85rem; }
+    .resolucion-etapa__error { margin: .25rem 0 0; color: var(--tone-rojo-fg, #b91c1c); font-size: .85rem; font-weight: 600; }
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: .4rem .5rem; border-bottom: 1px solid var(--c-border); text-align: left; }
   `,
