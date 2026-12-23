@@ -461,13 +461,16 @@ function convieneRecargar(error: unknown): boolean {
       background: var(--c-surface);
       color: var(--c-text);
     }
-    .resolucion-etapa__check {
+    .resolucion-etapa__periodicidad .resolucion-etapa__check {
       display: flex;
+      flex-direction: row;
       align-items: center;
       gap: .5rem;
-      grid-template-columns: none;
     }
-    .resolucion-etapa__check input[type="checkbox"] { margin: 0; flex: 0 0 auto; }
+    .resolucion-etapa__periodicidad .resolucion-etapa__check input[type="checkbox"] {
+      margin: 0;
+      flex: 0 0 auto;
+    }
     .resolucion-etapa__check-texto { color: var(--c-text); font-weight: 500; }
     .resolucion-etapa__aviso-periodicidad { margin: .25rem 0 0; color: var(--c-text-2); font-size: .85rem; }
     .resolucion-etapa__error { margin: .25rem 0 0; color: var(--tone-rojo-fg, #b91c1c); font-size: .85rem; font-weight: 600; }
