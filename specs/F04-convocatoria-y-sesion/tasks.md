@@ -1,11 +1,53 @@
 # F04 · Convocatoria y sesión — tareas
 
-**Versión:** 0.3 · **Fecha:** 17/12/2026
-**Referencia:** `spec-ui.md` v0.3, `plan.md` v0.3.
+**Versión:** 0.4 · **Fecha:** 24/12/2026
+**Referencia:** `spec-ui.md` v0.4, `plan.md` v0.4.
 
 ---
 
 ## §1 Tareas activas
+
+### F04-T04 · Solicitudes de renovación en la creación y el detalle de la convocatoria
+
+**Capa:** domain → infrastructure → presentation (sin archivos nuevos de código).
+**Rama:** `feat/F04-T04-renovacion-convocatoria`
+**Backend:** TSK-016-SG14b, en `dev` (spec-003 v1.7.57, RF-16.2, decisiones 134 a 137).
+**Estado:** spec escrito; implementación pendiente de la confirmación de la usuaria.
+
+**Alcance:**
+1. **Corrección del tipo cerrado `MeetingItemTipo` (D23).** `MeetingItemTipo`, `MEETING_ITEM_TIPOS` y
+   el mapper admiten `SOLICITUD_RENOVACION` (hoy lanza `MeetingContractError` y el detalle no se
+   abre), y `detailProtocols` deja de tratar como protocolo todo lo que no es informe.
+2. **Creación (D18).** `GET …/pending-renewal-requests`, sección «4. Solicitudes de renovación»,
+   vista previa, botón habilitado con cualquiera de los tres tipos y envío en `renewalRequestIds`.
+3. **Errores (D19, spec-ui §6.5).** Los 5 códigos nuevos; `SESION_POSTERIOR_AL_VENCIMIENTO` con el
+   mensaje de la API tal cual y sin validación de la fecha en el frontend.
+4. **Detalle (D20, ajusta D5).** Sección III con dos tablas, cada una solo si tiene filas.
+
+**Fuera de alcance:** pronunciamiento del pleno sobre la renovación (D21, EP10); conteo de
+renovaciones en la lista y la tarjeta (D22, §3); prórroga de vencimiento; pantallas de solicitud del
+investigador.
+
+**Archivos a editar:** los de `plan.md` §5.
+
+**Pruebas nuevas (mínimo):** mapper: ítem `SOLICITUD_RENOVACION` leído con `solicitudRenovacionId`,
+ausente → `null`, `itemTipo` desconocido → `MeetingContractError`, pendientes mapeadas y `estado`
+desconocido → error; adapter: ruta del `GET`, `create()` envía `renewalRequestIds` y lo omite si no
+viene, los 5 códigos tipados; página: filas con estado y «Vence» sin correr el día, lista vacía,
+contador, envío solo con renovaciones, `renewalRequestIds` separado de `followUpReportIds`, limpieza
+y recarga; sesión posterior al vencimiento **sí** se envía y el 409 sale tal cual; detalle con los
+tres tipos (cada uno solo en su tabla), solo con renovaciones y sin ninguno de los dos (sin
+Sección III); ítem con `itemTipo` `null` en la Sección II.
+
+**Mutaciones:** `MEETING_ITEM_TIPOS` sin `SOLICITUD_RENOVACION` (código anterior); `detailProtocols`
+con `!== 'INFORME_SEGUIMIENTO'` (código anterior); `create()` sin copiar `renewalRequestIds`;
+`hasAgendaItems` sin contar renovaciones; Sección III solo si hay informes (D5 anterior);
+`SESION_POSTERIOR_AL_VENCIMIENTO` con texto propio delante; «Vence» con
+`fechaVencimientoAprobacion` en lugar de la efectiva; «Vence» con `DatePipe`.
+
+**Criterio de terminado:** `tsc --noEmit` (app y spec) sin errores; `ng test` 0 fallos (línea base del
+Paso 0: 2169) más las pruebas nuevas; `npx eslint` sin errores en los archivos tocados; build prod
+exitoso; cada mutación detectada o anotada como «no detectable» con su razón. Dos rondas.
 
 ### F04-T03 · Pronunciamiento del pleno sobre los informes de seguimiento
 
@@ -244,5 +286,7 @@ del adaptador durante M6).
 
 | Deuda | Acción |
 |---|---|
+| (F04-T04, D22) La lista de convocatorias y la tarjeta de próxima reunión no cuentan solicitudes de renovación: el backend solo envía `protocolCount`/`informesCount` y `protocolosATratar`/`informesATratar`. | Primero, tarea de backend que agregue el conteo; después, F04 (columna «Expedientes») y F01 (tarjeta). |
+| (F04-T04, D21) EP10 (`specs/F11-vista-por-rol/tasks.md`) describe hoy solo las pantallas con éxito falso; no nombra el pronunciamiento del pleno sobre la renovación. | Agregarlo al alcance de EP10, o darle tarea propia, cuando se aborde. |
 | Fechas con hora sin zona fija fuera del alcance de F04-T03 (decisión D6 de la usuaria del 17/12/2026: no se tocan). Búsqueda del 17/12/2026: `rg "\| date:? ?'[^']*(HH\|hh\|short\|medium)" src --glob "*.ts"`. Pantallas con un instante y `DatePipe` sin zona: `ai-assistant-admin.page.ts:97` (`petUpdatedAt`), `amendment-list.page.ts:261` (`submittedAt`), `audit-logs.page.ts:131` (`timestamp`), `protocol-trail.page.ts:65` (`event.date`), `audit-feed.component.ts:59` (`timestamp`), `detalle-protocolo.page.ts:168` (`event.fecha`), `notifications-center.page.ts:77` y `:104` (`createdAt`), `protocol-validation-detail.page.ts:141` (`submissionDate`), `protocol-detail-tab.component.ts:197` y `:268`, `resolution-generator.page.ts:70` (`submissionDate`), `protocol-detail.page.ts:52` (`submissionDate`, solo fecha). Además, `resolution-stage.page.ts:166` y `:301` pasan `'America/Guayaquil'` al `DatePipe`, que Angular ignora en silencio (solo acepta desfases como `-0500`; ver spec-ui D17), y `calls-management.page.ts` `nextSessionLabel` usa `toLocaleDateString` sin zona. La búsqueda da más pantallas que las 7 del Paso 0 de la usuaria; no se pudo cotejar cuáles eran esas 7. | Tarea aparte: `fechaHoraEcuador`/`fechaEcuador` en cada una, con prueba de un instante UTC de otro día u hora. |
 | ~~`TipoHito` duplicado: `src/domain/entities/meeting.entity.ts` y `src/features/follow-up/domain/value-objects/tipo-hito.vo.ts` (también la etiqueta: `labelTipoHito`).~~ | **Cerrada por F12-T01** (16/12/2026): `TipoHito`, `TIPOS_HITO` y `labelTipoHito` viven en `src/domain/value-objects/tipo-hito.vo.ts`; `meeting.entity.ts` y F06 los importan de allí (`specs/F12-seguimiento-evaluador/plan.md` §1). |
