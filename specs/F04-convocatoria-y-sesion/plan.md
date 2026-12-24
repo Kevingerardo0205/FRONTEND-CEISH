@@ -1,9 +1,10 @@
 # F04 · Convocatoria y sesión — plan de construcción
 
-**Versión:** 0.3 · **Fecha:** 17/12/2026
-**Referencia:** `spec-ui.md` v0.3, `tasks.md` F04-T01, F04-T02 y F04-T03.
+**Versión:** 0.4 · **Fecha:** 24/12/2026
+**Referencia:** `spec-ui.md` v0.4, `tasks.md` F04-T01, F04-T02, F04-T03 y F04-T04.
 **Historial:** 0.1 (15/12/2026) F04-T01 · 0.2 (16/12/2026) §3 F04-T02 (F04b) · 0.3 (17/12/2026)
-§4 F04-T03 (pronunciamiento del pleno y fechas en hora de Ecuador).
+§4 F04-T03 (pronunciamiento del pleno y fechas en hora de Ecuador) · 0.4 (24/12/2026) §5 F04-T04
+(solicitudes de renovación en la convocatoria).
 
 ---
 
@@ -55,3 +56,18 @@ Sin archivos nuevos de código. Se reutilizan `DialogComponent` y `StatusChipCom
 | presentation | `src/features/evaluations/presentation/pages/follow-up-reports/follow-up-reports.page.ts` (F12) | `fechaEntregaRevision` con `fechaHoraEcuador` |
 | domain + infrastructure + presentation | F06: `agenda-protocolo.entity.ts`, `follow-up.mapper.ts`, `follow-up-stage.page.ts` | `InformeHito.observacionesPleno` (ausente → `null`) y su texto en el recuadro ámbar del hito `OBSERVADO` (F06 spec-ui v0.3) |
 | pruebas | `meeting.mapper.spec.ts`, `meeting-api.adapter.spec.ts`, `calls-management.page.spec.ts`, `follow-up.mapper.spec.ts`, `follow-up-stage.page.spec.ts`, `follow-up-reports.page.spec.ts` | casos nuevos y fixtures con los campos de SG09c |
+
+## 5. Capas y archivos (F04-T04: solicitudes de renovación en la convocatoria)
+
+Sin archivos nuevos de código. La página sigue llamando al port directamente (§1). Se reutilizan el
+patrón de casillas de los informes y `fechaCalendario` (`shared/utils/fecha-ecuador.util.ts`).
+
+| Capa | Archivo | Cambio |
+|---|---|---|
+| domain | `src/domain/entities/meeting.entity.ts` | `MeetingItemTipo` y `MEETING_ITEM_TIPOS` + `SOLICITUD_RENOVACION` (D23); `MeetingProtocol.solicitudRenovacionId`; `PendingRenewalRequest` y su estado (`SOLICITADA`, `APLAZADA`); `CreateMeetingDto.renewalRequestIds`; `MeetingErrorCode` + los 5 códigos de spec-ui §6.5 |
+| domain | `src/domain/ports/IMeetingRepositoryPort.ts` | `getPendingRenewalRequests()` |
+| infrastructure | `src/infrastructure/api/endpoints.constant.ts` | `MEETINGS.PENDING_RENEWAL_REQUESTS` |
+| infrastructure | `src/infrastructure/mappers/meeting.mapper.ts` | `itemTipo` acepta `SOLICITUD_RENOVACION`; `solicitudRenovacionId` ausente → `null`, si viene se valida; `toPendingRenewalRequests` (`estado` fuera de los dos valores → `MeetingContractError`) |
+| infrastructure | `src/infrastructure/adapters/meeting-api.adapter.ts` | `getPendingRenewalRequests()`; `create()` copia `renewalRequestIds` (arma el cuerpo campo por campo); `KNOWN_CODES` + los 5 códigos |
+| presentation | `calls-management.page.ts` | sección 4, vista previa, `hasAgendaItems`, envío, limpieza y recarga (D18); `ERROR_TEXT` y `describeMeetingError` (D19, §6.5); `detailProtocols` por `PROTOCOLO` o `null` (D23); Sección III con dos tablas (D20) |
+| pruebas | `meeting.mapper.spec.ts`, `meeting-api.adapter.spec.ts`, `meeting-contract.spec.ts`, `calls-management.page.spec.ts` y los dobles de `IMeetingRepositoryPort` que exija el compilador | casos nuevos; se ajustan los textos de «al menos un…» |

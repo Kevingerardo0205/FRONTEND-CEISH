@@ -152,6 +152,52 @@ describe('MeetingApiAdapter', () => {
     expect(ids).toEqual([7]);
   });
 
+  it('getPendingRenewalRequests() llama a /meetings/pending-renewal-requests (F04-T04)', () => {
+    let ids: number[] = [];
+    adapter
+      .getPendingRenewalRequests()
+      .subscribe((l) => (ids = l.map((s) => s.solicitudRenovacionId)));
+    const req = httpMock.expectOne('/api/evaluations/meetings/pending-renewal-requests');
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      statusCode: 200,
+      message: 'OK',
+      data: [
+        {
+          solicitudRenovacionId: 9,
+          protocolId: 61,
+          ceishCode: 'CEISH-2026-061',
+          title: 'Estudio E',
+          investigatorName: null,
+          estado: 'SOLICITADA',
+          fechaSolicitud: null,
+          fechaVencimientoAprobacion: '2027-01-20',
+          fechaVencimientoEfectiva: '2027-02-01',
+        },
+      ],
+    });
+    expect(ids).toEqual([9]);
+  });
+
+  it('create() envía renewalRequestIds separado de followUpReportIds (F04-T04)', () => {
+    adapter
+      .create({
+        sessionType: 'ORDINARIA',
+        meetingDate: '2026-11-18T14:00:00.000Z',
+        followUpReportIds: [3],
+        renewalRequestIds: [9, 12],
+      })
+      .subscribe({ error: () => undefined });
+    const req = httpMock.expectOne('/api/evaluations/meetings');
+    expect(req.request.body).toEqual({
+      sessionType: 'ORDINARIA',
+      meetingDate: '2026-11-18T14:00:00.000Z',
+      followUpReportIds: [3],
+      renewalRequestIds: [9, 12],
+    });
+    req.flush({}, { status: 500, statusText: 'Error' });
+  });
+
   it('getPlaces() hace GET /meetings/places SIN query params (sin includeInactive)', () => {
     let names: string[] = [];
     adapter.getPlaces().subscribe((list) => (names = list.map((p) => p.name)));
@@ -563,6 +609,26 @@ describe('normalizeMeetingError', () => {
         .withContext(code)
         .toBe(code as MeetingApiError['code']);
       expect(err.status).toBeNull();
+    }
+  });
+
+  it('reconoce los códigos de renovación y conserva el mensaje de la API (F04-T04)', () => {
+    for (const code of [
+      'SOLICITUDES_DUPLICADAS',
+      'SOLICITUD_RENOVACION_NO_ENCONTRADA',
+      'SOLICITUD_RENOVACION_NO_AGENDABLE',
+      'SOLICITUD_RENOVACION_INFORMES_VENCIDOS',
+      'SESION_POSTERIOR_AL_VENCIMIENTO',
+    ]) {
+      const err = normalizeMeetingError({
+        type: 'CONCURRENCY_ERROR',
+        status: 409,
+        message: `${code}: detalle`,
+      }) as MeetingApiError;
+      expect(err.code)
+        .withContext(code)
+        .toBe(code as MeetingApiError['code']);
+      expect(err.message).toBe(`${code}: detalle`);
     }
   });
 

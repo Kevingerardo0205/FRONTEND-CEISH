@@ -1,11 +1,53 @@
 # F04 · Convocatoria y sesión — tareas
 
-**Versión:** 0.3 · **Fecha:** 17/12/2026
-**Referencia:** `spec-ui.md` v0.3, `plan.md` v0.3.
+**Versión:** 0.4 · **Fecha:** 24/12/2026
+**Referencia:** `spec-ui.md` v0.4, `plan.md` v0.4.
 
 ---
 
 ## §1 Tareas activas
+
+### F04-T04 · Solicitudes de renovación en la creación y el detalle de la convocatoria
+
+**Capa:** domain → infrastructure → presentation (sin archivos nuevos de código).
+**Rama:** `feat/F04-T04-renovacion-convocatoria`
+**Backend:** TSK-016-SG14b, en `dev` (spec-003 v1.7.57, RF-16.2, decisiones 134 a 137).
+**Estado:** implementada en `e7d5791` (pendiente de revisión y merge). Resultados en §2.
+
+**Alcance:**
+1. **Corrección del tipo cerrado `MeetingItemTipo` (D23).** `MeetingItemTipo`, `MEETING_ITEM_TIPOS` y
+   el mapper admiten `SOLICITUD_RENOVACION` (hoy lanza `MeetingContractError` y el detalle no se
+   abre), y `detailProtocols` deja de tratar como protocolo todo lo que no es informe.
+2. **Creación (D18).** `GET …/pending-renewal-requests`, sección «4. Solicitudes de renovación»,
+   vista previa, botón habilitado con cualquiera de los tres tipos y envío en `renewalRequestIds`.
+3. **Errores (D19, spec-ui §6.5).** Los 5 códigos nuevos; `SESION_POSTERIOR_AL_VENCIMIENTO` con el
+   texto de la API, sin el código delante, y sin validación de la fecha en el frontend.
+4. **Detalle (D20, ajusta D5).** Sección III con dos tablas, cada una solo si tiene filas.
+
+**Fuera de alcance:** pronunciamiento del pleno sobre la renovación (D21, EP10); conteo de
+renovaciones en la lista y la tarjeta (D22, §3); prórroga de vencimiento; pantallas de solicitud del
+investigador.
+
+**Archivos a editar:** los de `plan.md` §5.
+
+**Pruebas nuevas (mínimo):** mapper: ítem `SOLICITUD_RENOVACION` leído con `solicitudRenovacionId`,
+ausente → `null`, `itemTipo` desconocido → `MeetingContractError`, pendientes mapeadas y `estado`
+desconocido → error; adapter: ruta del `GET`, `create()` envía `renewalRequestIds` y lo omite si no
+viene, los 5 códigos tipados; página: filas con estado y «Vence» sin correr el día, lista vacía,
+contador, envío solo con renovaciones, `renewalRequestIds` separado de `followUpReportIds`, limpieza
+y recarga; sesión posterior al vencimiento **sí** se envía y el 409 sale sin el código; detalle con los
+tres tipos (cada uno solo en su tabla), solo con renovaciones y sin ninguno de los dos (sin
+Sección III); ítem con `itemTipo` `null` en la Sección II.
+
+**Mutaciones:** `MEETING_ITEM_TIPOS` sin `SOLICITUD_RENOVACION` (código anterior); `detailProtocols`
+con `!== 'INFORME_SEGUIMIENTO'` (código anterior); `create()` sin copiar `renewalRequestIds`;
+`hasAgendaItems` sin contar renovaciones; Sección III solo si hay informes (D5 anterior);
+`SESION_POSTERIOR_AL_VENCIMIENTO` con texto propio delante; «Vence» con
+`fechaVencimientoAprobacion` en lugar de la efectiva; «Vence» con `DatePipe`.
+
+**Criterio de terminado:** `tsc --noEmit` (app y spec) sin errores; `ng test` 0 fallos (línea base del
+Paso 0: 2169) más las pruebas nuevas; `npx eslint` sin errores en los archivos tocados; build prod
+exitoso; cada mutación detectada o anotada como «no detectable» con su razón. Dos rondas.
 
 ### F04-T03 · Pronunciamiento del pleno sobre los informes de seguimiento
 
@@ -90,6 +132,45 @@ sin errores en los archivos tocados; build prod exitoso; las 6 mutaciones detect
 ---
 
 ## §2 Resultados
+
+### F04-T04 · Totales (24/12/2026, dos rondas)
+
+| Verificación | Ronda 1 | Ronda 2 |
+|---|---|---|
+| `npx tsc -p tsconfig.app.json --noEmit` | 0 errores | 0 errores |
+| `npx tsc -p tsconfig.spec.json --noEmit` | 0 errores | 0 errores |
+| `npx ng test --watch=false --browsers=ChromeHeadless` en dos mitades (`src/features` y el resto) | 1492 + 696 = 2188 SUCCESS | 1492 + 696 = 2188 SUCCESS |
+| `npx eslint --no-warn-ignored <10 archivos .ts tocados>` | 0 errores, 0 avisos | 0 errores, 0 avisos |
+| `npx ng build --configuration production` | exitoso | exitoso (en una copia de `src`) |
+
+Línea base (Paso 0): `TOTAL: 2169 SUCCESS` → +19 pruebas.
+
+### F04-T04 · Mutaciones
+
+Corridas sobre las 4 specs de reuniones (147 pruebas) en copias aisladas de `src`: el árbol del repo no
+se modificó y al terminar `diff -rq` no dio diferencias. CMP = CallsManagementPage «solicitudes de
+renovación (F04-T04)».
+
+| # | Mutación | Pruebas que fallan (nombre medido) | Tests |
+|---|---|---|---|
+| M1 | `MEETING_ITEM_TIPOS` sin `SOLICITUD_RENOVACION` (código anterior) | MeetingMapper toDetail «ítem SOLICITUD_RENOVACION … el detalle se lee con itemTipo y solicitudRenovacionId»; «… solicitudRenovacionId ausente → null; con otro tipo → MeetingContractError» | 2 FAILED, 145 SUCCESS |
+| M2 | `detailProtocols` con `!== 'INFORME_SEGUIMIENTO'` (código anterior) | CMP «… cada tipo aparece solo en su tabla; `itemTipo` null va a la Sección II» | 1 FAILED, 146 SUCCESS |
+| M3 | `create()` no copia `renewalRequestIds` | MeetingApiAdapter «create() envía renewalRequestIds separado de followUpReportIds (F04-T04)» | 1 FAILED, 146 SUCCESS |
+| M4 | `hasAgendaItems` no cuenta renovaciones | CMP «solo con renovaciones habilita el envío…»; «tras crear limpia la selección…»; «sesión posterior al vencimiento…»; «los otros errores de renovación…» | 4 FAILED, 143 SUCCESS |
+| M5 | Sección III solo si hay informes (D5 anterior) | CMP «… solo con renovaciones: hay Sección III, sin tabla de informes ni pronunciamiento» | 1 FAILED, 146 SUCCESS |
+| M6 | `SESION_POSTERIOR_AL_VENCIMIENTO` sin caso propio (texto propio y «Detalle:» delante) | CMP «sesión posterior al vencimiento: se envía sin aviso y el 409 sale con el texto de la API, sin el código (D19)» | 1 FAILED, 146 SUCCESS |
+| M7 | «Vence» con `fechaVencimientoAprobacion` | CMP «lista cada solicitud con código, título, estado, vencimiento efectivo e investigador» | 1 FAILED, 146 SUCCESS |
+| M8 | «Vence» con `DatePipe` | no detectable: Angular interpreta `YYYY-MM-DD` como fecha local y el resultado es el mismo | 147 SUCCESS |
+| M9 | «Vence» con `fechaEcuador` (agregada: es el error real de correr un día) | CMP «lista cada solicitud con código, título, estado, vencimiento efectivo e investigador» | 1 FAILED, 146 SUCCESS |
+| M10 | el 409 conserva el prefijo del código (agregada) | la misma prueba de M6 | 1 FAILED, 146 SUCCESS |
+
+### F04-T04 · Notas
+
+- M1–M5 y M7–M9 se corrieron antes de quitar el prefijo del 409; ese cambio solo tocó
+  `describeMeetingError` y su prueba. M6 y M10 y las dos rondas se corrieron con el código final.
+- Decisión de la usuaria del 24/12/2026, posterior al spec: el 409 va sin el código delante. D19 y §6.5
+  se actualizaron después del código, igual que la nota sobre `DatePipe` de spec-ui §5.1 (por M8).
+- No se probó en el navegador contra el backend en ejecución: NO EJECUTADO.
 
 ### F04-T03 · Totales (17/12/2026, dos rondas)
 
@@ -244,5 +325,7 @@ del adaptador durante M6).
 
 | Deuda | Acción |
 |---|---|
+| (F04-T04, D22) La lista de convocatorias y la tarjeta de próxima reunión no cuentan solicitudes de renovación: el backend solo envía `protocolCount`/`informesCount` y `protocolosATratar`/`informesATratar`. | Primero, tarea de backend que agregue el conteo; después, F04 (columna «Expedientes») y F01 (tarjeta). |
+| (F04-T04, D21) EP10 (`specs/F11-vista-por-rol/tasks.md`) describe hoy solo las pantallas con éxito falso; no nombra el pronunciamiento del pleno sobre la renovación. | Agregarlo al alcance de EP10, o darle tarea propia, cuando se aborde. |
 | Fechas con hora sin zona fija fuera del alcance de F04-T03 (decisión D6 de la usuaria del 17/12/2026: no se tocan). Búsqueda del 17/12/2026: `rg "\| date:? ?'[^']*(HH\|hh\|short\|medium)" src --glob "*.ts"`. Pantallas con un instante y `DatePipe` sin zona: `ai-assistant-admin.page.ts:97` (`petUpdatedAt`), `amendment-list.page.ts:261` (`submittedAt`), `audit-logs.page.ts:131` (`timestamp`), `protocol-trail.page.ts:65` (`event.date`), `audit-feed.component.ts:59` (`timestamp`), `detalle-protocolo.page.ts:168` (`event.fecha`), `notifications-center.page.ts:77` y `:104` (`createdAt`), `protocol-validation-detail.page.ts:141` (`submissionDate`), `protocol-detail-tab.component.ts:197` y `:268`, `resolution-generator.page.ts:70` (`submissionDate`), `protocol-detail.page.ts:52` (`submissionDate`, solo fecha). Además, `resolution-stage.page.ts:166` y `:301` pasan `'America/Guayaquil'` al `DatePipe`, que Angular ignora en silencio (solo acepta desfases como `-0500`; ver spec-ui D17), y `calls-management.page.ts` `nextSessionLabel` usa `toLocaleDateString` sin zona. La búsqueda da más pantallas que las 7 del Paso 0 de la usuaria; no se pudo cotejar cuáles eran esas 7. | Tarea aparte: `fechaHoraEcuador`/`fechaEcuador` en cada una, con prueba de un instante UTC de otro día u hora. |
 | ~~`TipoHito` duplicado: `src/domain/entities/meeting.entity.ts` y `src/features/follow-up/domain/value-objects/tipo-hito.vo.ts` (también la etiqueta: `labelTipoHito`).~~ | **Cerrada por F12-T01** (16/12/2026): `TipoHito`, `TIPOS_HITO` y `labelTipoHito` viven en `src/domain/value-objects/tipo-hito.vo.ts`; `meeting.entity.ts` y F06 los importan de allí (`specs/F12-seguimiento-evaluador/plan.md` §1). |

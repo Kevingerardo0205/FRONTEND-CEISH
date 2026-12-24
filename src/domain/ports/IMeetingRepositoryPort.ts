@@ -9,6 +9,7 @@ import {
   PaginatedMeetings,
   PendingFollowUpReport,
   PendingProtocol,
+  PendingRenewalRequest,
   RegistrarPronunciamientoDto,
 } from '@domain/entities/meeting.entity';
 
@@ -18,6 +19,8 @@ export abstract class IMeetingRepositoryPort {
   abstract getPendingProtocols(): Observable<PendingProtocol[]>;
   /** GET /meetings/pending-follow-up-reports (TSK-016-SG08b). */
   abstract getPendingFollowUpReports(): Observable<PendingFollowUpReport[]>;
+  /** GET /meetings/pending-renewal-requests (TSK-016-SG14b). */
+  abstract getPendingRenewalRequests(): Observable<PendingRenewalRequest[]>;
   abstract getPlaces(): Observable<MeetingPlaceOption[]>;
   abstract create(dto: CreateMeetingDto): Observable<CreatedMeeting>;
   /** Devuelve la fecha límite sugerida (ISO 8601) para la entrega de evaluaciones. */

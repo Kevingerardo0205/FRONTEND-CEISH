@@ -199,6 +199,7 @@ describe('MeetingMapper', () => {
           normativeDeadline: '2026-11-20T00:00:00.000Z',
           itemTipo: 'PROTOCOLO',
           informeEntregadoId: null,
+          solicitudRenovacionId: null,
           tipoHito: null,
           numeroSecuencia: null,
           revisionesResumen: null,
@@ -219,6 +220,7 @@ describe('MeetingMapper', () => {
           normativeDeadline: null,
           itemTipo: null,
           informeEntregadoId: null,
+          solicitudRenovacionId: null,
           tipoHito: null,
           numeroSecuencia: null,
           revisionesResumen: null,
@@ -265,6 +267,7 @@ describe('MeetingMapper', () => {
           normativeDeadline: null,
           itemTipo: 'INFORME_SEGUIMIENTO',
           informeEntregadoId: 7,
+          solicitudRenovacionId: null,
           tipoHito: 'INFORME_AVANCE',
           numeroSecuencia: 2,
           revisionesResumen: null,
@@ -436,6 +439,43 @@ describe('MeetingMapper', () => {
       );
     });
 
+    describe('ítem SOLICITUD_RENOVACION (F04-T04, TSK-016-SG14b)', () => {
+      const RENOVACION = {
+        ...INFORME_SG08E,
+        itemTipo: 'SOLICITUD_RENOVACION',
+        informeEntregadoId: null,
+        solicitudRenovacionId: 9,
+        tipoHito: null,
+        numeroSecuencia: null,
+        tipoPuntoAgenda: null,
+        revisionesResumen: null,
+      };
+
+      it('el detalle se lee con itemTipo y solicitudRenovacionId', () => {
+        const detail = MeetingMapper.toDetail({ ...SUMMARY_WITH_PLACE, protocols: [RENOVACION] });
+        expect(detail.protocols[0].itemTipo).toBe('SOLICITUD_RENOVACION');
+        expect(detail.protocols[0].solicitudRenovacionId).toBe(9);
+      });
+
+      it('solicitudRenovacionId ausente → null; con otro tipo → MeetingContractError', () => {
+        const detail = MeetingMapper.toDetail({
+          ...SUMMARY_WITH_PLACE,
+          protocols: [INFORME_SG08E],
+        });
+        expect(detail.protocols[0].solicitudRenovacionId).toBeNull();
+        expect(() =>
+          MeetingMapper.toDetail({
+            ...SUMMARY_WITH_PLACE,
+            protocols: [{ ...RENOVACION, solicitudRenovacionId: '9' }],
+          }),
+        ).toThrowMatching(
+          (e) =>
+            e instanceof MeetingContractError &&
+            e.path === 'data.protocols[0].solicitudRenovacionId',
+        );
+      });
+    });
+
     it('falla si itemTipo o tipoHito están fuera del contrato', () => {
       const item = {
         order: 1,
@@ -473,6 +513,31 @@ describe('MeetingMapper', () => {
       expect(() => MeetingMapper.toDetail({ ...SUMMARY_WITH_PLACE })).toThrowMatching(
         (e) => e instanceof MeetingContractError && e.path === 'data.protocols',
       );
+    });
+  });
+
+  describe('toPendingRenewalRequests (GET /meetings/pending-renewal-requests, F04-T04)', () => {
+    const SOLICITUD = {
+      solicitudRenovacionId: 9,
+      protocolId: 61,
+      ceishCode: 'CEISH-2026-061',
+      title: 'Estudio E',
+      investigatorName: null,
+      estado: 'APLAZADA',
+      fechaSolicitud: '2026-12-15T14:00:00.000Z',
+      fechaVencimientoAprobacion: '2027-01-20',
+      fechaVencimientoEfectiva: '2027-02-01',
+    };
+
+    it('mapea los campos 1:1', () => {
+      const list = MeetingMapper.toPendingRenewalRequests({ data: [SOLICITUD] });
+      expect(list as unknown[]).toEqual([SOLICITUD]);
+    });
+
+    it('estado fuera de SOLICITADA | APLAZADA → MeetingContractError', () => {
+      expect(() =>
+        MeetingMapper.toPendingRenewalRequests({ data: [{ ...SOLICITUD, estado: 'EN_PLENO' }] }),
+      ).toThrowMatching((e) => e instanceof MeetingContractError && e.path === 'data[0].estado');
     });
   });
 

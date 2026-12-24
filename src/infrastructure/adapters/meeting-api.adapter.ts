@@ -16,6 +16,7 @@ import {
   PaginatedMeetings,
   PendingFollowUpReport,
   PendingProtocol,
+  PendingRenewalRequest,
   RegistrarPronunciamientoDto,
 } from '@domain/entities/meeting.entity';
 import { ApiClientService } from '@infrastructure/api/api-client.service';
@@ -30,6 +31,11 @@ const KNOWN_CODES: MeetingErrorCode[] = [
   'INFORME_NO_PRESENTADO',
   'INFORME_YA_AGENDADO',
   'ORDEN_DEL_DIA_VACIO',
+  'SOLICITUDES_DUPLICADAS',
+  'SOLICITUD_RENOVACION_NO_ENCONTRADA',
+  'SOLICITUD_RENOVACION_NO_AGENDABLE',
+  'SOLICITUD_RENOVACION_INFORMES_VENCIDOS',
+  'SESION_POSTERIOR_AL_VENCIMIENTO',
 ];
 
 @Injectable({
@@ -68,6 +74,14 @@ export class MeetingApiAdapter extends IMeetingRepositoryPort {
     );
   }
 
+  /** GET /meetings/pending-renewal-requests (TSK-016-SG14b). */
+  getPendingRenewalRequests(): Observable<PendingRenewalRequest[]> {
+    return this.apiClient.get<unknown>(ENDPOINTS.MEETINGS.PENDING_RENEWAL_REQUESTS).pipe(
+      map((res) => MeetingMapper.toPendingRenewalRequests(stripTransportEnvelope(res))),
+      toMeetingError(),
+    );
+  }
+
   /** Sin parámetros: el backend devuelve solo lugares activos. */
   getPlaces(): Observable<MeetingPlaceOption[]> {
     return this.apiClient.get<unknown>(ENDPOINTS.MEETINGS.PLACES).pipe(
@@ -87,6 +101,7 @@ export class MeetingApiAdapter extends IMeetingRepositoryPort {
     if (dto.locationId !== undefined) body.locationId = dto.locationId;
     if (dto.protocolVersionIds !== undefined) body.protocolVersionIds = dto.protocolVersionIds;
     if (dto.followUpReportIds !== undefined) body.followUpReportIds = dto.followUpReportIds;
+    if (dto.renewalRequestIds !== undefined) body.renewalRequestIds = dto.renewalRequestIds;
 
     return this.apiClient.post<unknown>(ENDPOINTS.MEETINGS.BASE, body).pipe(
       map((res) => MeetingMapper.toCreated(stripTransportEnvelope(res))),
