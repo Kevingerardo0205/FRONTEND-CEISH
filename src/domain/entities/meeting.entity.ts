@@ -84,9 +84,13 @@ export function labelInformeSeguimiento(tipoHito: TipoHito, numeroSecuencia: num
 }
 
 /** Tipo de punto del orden del día. `null` en convocatorias anteriores a SG08b. */
-export type MeetingItemTipo = 'PROTOCOLO' | 'INFORME_SEGUIMIENTO';
+export type MeetingItemTipo = 'PROTOCOLO' | 'INFORME_SEGUIMIENTO' | 'SOLICITUD_RENOVACION';
 
-export const MEETING_ITEM_TIPOS: readonly MeetingItemTipo[] = ['PROTOCOLO', 'INFORME_SEGUIMIENTO'];
+export const MEETING_ITEM_TIPOS: readonly MeetingItemTipo[] = [
+  'PROTOCOLO',
+  'INFORME_SEGUIMIENTO',
+  'SOLICITUD_RENOVACION',
+];
 
 /** Pronunciamiento del pleno sobre un informe de seguimiento (spec-003 RF-15.3). */
 export type PronunciamientoPleno = 'APROBADO' | 'OBSERVADO' | 'CIERRE_DEFINITIVO';
@@ -120,6 +124,8 @@ export interface MeetingProtocol {
   normativeDeadline: string | null;
   itemTipo: MeetingItemTipo | null;
   informeEntregadoId: number | null;
+  /** Solo en SOLICITUD_RENOVACION (TSK-016-SG14b); `null` en los demás o en respuestas anteriores. */
+  solicitudRenovacionId: number | null;
   tipoHito: TipoHito | null;
   numeroSecuencia: number | null;
   /** `null` en PROTOCOLO, sin permiso o en respuestas anteriores a SG08e. */
@@ -161,6 +167,29 @@ export interface PendingFollowUpReport {
   investigatorName: string | null;
 }
 
+/** Estados de una solicitud de renovación que se pueden agendar (spec-003 RF-16.2). */
+export type EstadoRenovacionAgendable = 'SOLICITADA' | 'APLAZADA';
+
+export const ESTADOS_RENOVACION_AGENDABLE: readonly EstadoRenovacionAgendable[] = [
+  'SOLICITADA',
+  'APLAZADA',
+];
+
+/** GET /meetings/pending-renewal-requests: solicitud de renovación sin agendar (TSK-016-SG14b). */
+export interface PendingRenewalRequest {
+  solicitudRenovacionId: number;
+  protocolId: number;
+  ceishCode: string | null;
+  title: string | null;
+  investigatorName: string | null;
+  estado: EstadoRenovacionAgendable;
+  fechaSolicitud: string | null;
+  /** Fecha de calendario 'YYYY-MM-DD'; no convertir con new Date(str). */
+  fechaVencimientoAprobacion: string;
+  /** Fecha de calendario 'YYYY-MM-DD', con prórrogas; no convertir con new Date(str). */
+  fechaVencimientoEfectiva: string;
+}
+
 /**
  * Cuerpo de POST /meetings. El backend asigna el número de convocatoria y genera
  * el PDF de agenda: no se envían número ni agenda.
@@ -172,6 +201,7 @@ export interface CreateMeetingDto {
   locationId?: string;
   protocolVersionIds?: number[];
   followUpReportIds?: number[];
+  renewalRequestIds?: number[];
 }
 
 export type OmittedEvaluatorReason = 'USUARIO_INACTIVO' | 'SIN_ROL_EVALUADOR' | 'PERFIL_INACTIVO';
@@ -231,6 +261,11 @@ export type MeetingErrorCode =
   | 'INFORME_NO_PRESENTADO'
   | 'INFORME_YA_AGENDADO'
   | 'ORDEN_DEL_DIA_VACIO'
+  | 'SOLICITUDES_DUPLICADAS'
+  | 'SOLICITUD_RENOVACION_NO_ENCONTRADA'
+  | 'SOLICITUD_RENOVACION_NO_AGENDABLE'
+  | 'SOLICITUD_RENOVACION_INFORMES_VENCIDOS'
+  | 'SESION_POSTERIOR_AL_VENCIMIENTO'
   | 'VALIDACION'
   | 'DESCONOCIDO';
 

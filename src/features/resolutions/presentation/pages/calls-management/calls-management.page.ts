@@ -17,6 +17,7 @@ import { IMeetingRepositoryPort } from '@domain/ports/IMeetingRepositoryPort';
 import {
   CreatedMeeting,
   CreateMeetingDto,
+  EstadoRenovacionAgendable,
   labelInformeSeguimiento,
   Meeting,
   MeetingApiError,
@@ -29,6 +30,7 @@ import {
   PaginationMeta,
   PendingFollowUpReport,
   PendingProtocol,
+  PendingRenewalRequest,
   PronunciamientoPleno,
   PRONUNCIAMIENTOS_PLENO,
   RegistrarPronunciamientoDto,
@@ -36,7 +38,7 @@ import {
 import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { DialogComponent } from '@shared/ui/dialog/dialog.component';
 import { StatusChipComponent, StatusTone } from '@shared/ui/status-chip/status-chip.component';
-import { fechaHoraEcuador } from '@shared/utils/fecha-ecuador.util';
+import { fechaCalendario, fechaHoraEcuador } from '@shared/utils/fecha-ecuador.util';
 
 const PAGE_SIZE = 10;
 
@@ -51,6 +53,12 @@ const PRONUNCIAMIENTO_TONE: Record<PronunciamientoPleno, StatusTone> = {
   APROBADO: 'verde',
   OBSERVADO: 'ambar',
   CIERRE_DEFINITIVO: 'gris',
+};
+
+/** F04 spec-ui D18. */
+const ESTADO_RENOVACION_LABEL: Record<EstadoRenovacionAgendable, string> = {
+  SOLICITADA: 'Solicitada',
+  APLAZADA: 'Aplazada',
 };
 
 interface PronunciamientoDraft {
@@ -72,7 +80,16 @@ const ERROR_TEXT: Record<MeetingErrorCode, string> = {
   INFORME_NO_PRESENTADO: 'Solo se pueden agendar informes ya presentados por el investigador.',
   INFORME_YA_AGENDADO: 'Uno o más informes de seguimiento ya están agendados en otra convocatoria.',
   ORDEN_DEL_DIA_VACIO:
-    'La convocatoria debe incluir al menos un protocolo o informe de seguimiento.',
+    'La convocatoria debe incluir al menos un protocolo, informe de seguimiento o solicitud de renovación.',
+  SOLICITUDES_DUPLICADAS: 'Hay solicitudes de renovación repetidas en la selección.',
+  SOLICITUD_RENOVACION_NO_ENCONTRADA: 'Una o más solicitudes de renovación no fueron encontradas.',
+  SOLICITUD_RENOVACION_NO_AGENDABLE:
+    'Solo se pueden agendar solicitudes de renovación solicitadas o aplazadas.',
+  SOLICITUD_RENOVACION_INFORMES_VENCIDOS:
+    'El protocolo tiene informes de seguimiento vencidos; no se puede agendar su renovación.',
+  // Solo si la API no envía texto: si lo envía, se muestra ese, sin el código (F04 spec-ui D19).
+  SESION_POSTERIOR_AL_VENCIMIENTO:
+    'La fecha de la sesión es posterior al vencimiento del aval de una solicitud de renovación.',
   VALIDACION: 'Los datos enviados no son válidos.',
   DESCONOCIDO: 'Ocurrió un error inesperado.',
 };
@@ -80,6 +97,11 @@ const ERROR_TEXT: Record<MeetingErrorCode, string> = {
 /** Mensaje legible para errores del backend de reuniones. */
 export function describeMeetingError(err: unknown): string {
   if (err instanceof MeetingApiError) {
+    if (err.code === 'SESION_POSTERIOR_AL_VENCIMIENTO') {
+      return (
+        err.message.replace(/^SESION_POSTERIOR_AL_VENCIMIENTO:?\s*/, '') || ERROR_TEXT[err.code]
+      );
+    }
     const base = ERROR_TEXT[err.code];
     return err.message && err.message !== err.code ? `${base} Detalle: ${err.message}` : base;
   }
@@ -388,6 +410,46 @@ function isoToLocalInput(iso: string): string {
                 </div>
               </div>
 
+              <div class="d-flex align-items-center justify-content-between mb-2 mt-4">
+                <div class="panel-section-title m-0" data-testid="renewals-title">
+                  4. Solicitudes de renovación ({{ selectedRenewalIds().length }} seleccionadas)
+                </div>
+              </div>
+
+              <div class="minimal-protocol-list" data-testid="pending-renewal-requests">
+                <div
+                  *ngIf="pendingRenewalRequests().length === 0"
+                  class="p-4 text-center text-muted small"
+                >
+                  No hay solicitudes de renovación listas para agendar.
+                </div>
+
+                <div
+                  *ngFor="let s of pendingRenewalRequests()"
+                  class="minimal-protocol-row"
+                  [class.active]="isRenewalSelected(s.solicitudRenovacionId)"
+                  (click)="onToggleRenewal(s.solicitudRenovacionId)"
+                >
+                  <mat-checkbox
+                    [checked]="isRenewalSelected(s.solicitudRenovacionId)"
+                    (click)="$event.stopPropagation()"
+                    (change)="onToggleRenewal(s.solicitudRenovacionId)"
+                    color="primary"
+                  >
+                  </mat-checkbox>
+                  <div class="flex-grow-1 ms-2">
+                    <div class="fw-bold text-dark fs-6">
+                      {{ s.ceishCode || 'Sin código' }} — {{ s.title || 'Sin título' }}
+                    </div>
+                    <div class="text-muted small">
+                      {{ renewalStatusLabel(s) }} · Vence:
+                      {{ fechaCalendario(s.fechaVencimientoEfectiva) ?? '—' }} · IP:
+                      {{ s.investigatorName || 'No registrado' }}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div class="d-flex justify-content-end gap-2 mt-4">
                 <button
                   type="button"
@@ -443,6 +505,14 @@ function isoToLocalInput(iso: string): string {
                 <li *ngFor="let label of selectedReportLabels()">{{ label }}</li>
                 <li *ngIf="selectedReportLabels().length === 0" class="text-muted fst-italic">
                   (Ningún informe de seguimiento)
+                </li>
+              </ul>
+
+              <div class="paper-agenda-heading">SOLICITUDES DE RENOVACIÓN SELECCIONADAS</div>
+              <ul class="paper-sub-ul" data-testid="preview-renewals">
+                <li *ngFor="let label of selectedRenewalLabels()">{{ label }}</li>
+                <li *ngIf="selectedRenewalLabels().length === 0" class="text-muted fst-italic">
+                  (Ninguna solicitud de renovación)
                 </li>
               </ul>
               <p class="paper-paragraph text-muted small mt-3">
@@ -506,8 +576,16 @@ function isoToLocalInput(iso: string): string {
           </tbody>
         </table>
 
+        <div
+          *ngIf="detailReports().length > 0 || detailRenewals().length > 0"
+          class="panel-section-title mt-4"
+          data-testid="detail-section-3"
+        >
+          III. Informes de seguimiento y solicitudes de renovación
+        </div>
+
         <ng-container *ngIf="detailReports().length > 0">
-          <div class="panel-section-title mt-4">III. Informes de seguimiento</div>
+          <div class="minimal-label">Informes de seguimiento</div>
           <table class="minimal-table" data-testid="detail-reports">
             <thead>
               <tr>
@@ -618,6 +696,28 @@ function isoToLocalInput(iso: string): string {
                     {{ msg }}
                   </p>
                 </td>
+              </tr>
+            </tbody>
+          </table>
+        </ng-container>
+
+        <ng-container *ngIf="detailRenewals().length > 0">
+          <div class="minimal-label mt-4">Solicitudes de renovación del aval (Anexo 25)</div>
+          <table class="minimal-table" data-testid="detail-renewals">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Código</th>
+                <th>Título</th>
+                <th>Investigador</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let s of detailRenewals()">
+                <td>{{ s.order }}</td>
+                <td>{{ s.ceishCode || '—' }}</td>
+                <td>{{ s.title || '—' }}</td>
+                <td>{{ s.investigatorName || '—' }}</td>
               </tr>
             </tbody>
           </table>
@@ -1102,6 +1202,8 @@ export class CallsManagementPage implements OnInit {
 
   /** Hora de Ecuador en la lista y el detalle (F04 spec-ui D17). */
   readonly fechaHoraEcuador = fechaHoraEcuador;
+  /** Fechas 'YYYY-MM-DD' sin pasar por new Date() (F04 spec-ui §5.1). */
+  readonly fechaCalendario = fechaCalendario;
   readonly pronunciamientos = PRONUNCIAMIENTOS_PLENO;
 
   /** Formulario de pronunciamiento solo con PLENO_RESULTADO_REGISTRAR (F04 spec-ui D12). */
@@ -1134,6 +1236,8 @@ export class CallsManagementPage implements OnInit {
   searchTerm = signal('');
   pendingFollowUpReports = signal<PendingFollowUpReport[]>([]);
   selectedReportIds = signal<number[]>([]);
+  pendingRenewalRequests = signal<PendingRenewalRequest[]>([]);
+  selectedRenewalIds = signal<number[]>([]);
 
   callForm: FormGroup = this.fb.group({
     sessionType: ['ORDINARIA' as MeetingSessionType, [Validators.required]],
@@ -1192,7 +1296,11 @@ export class CallsManagementPage implements OnInit {
   });
 
   hasAgendaItems = computed(
-    () => this.selectedVersionIds().length + this.selectedReportIds().length > 0,
+    () =>
+      this.selectedVersionIds().length +
+        this.selectedReportIds().length +
+        this.selectedRenewalIds().length >
+      0,
   );
 
   selectedReportLabels = computed(() => {
@@ -1202,22 +1310,38 @@ export class CallsManagementPage implements OnInit {
       .map((r) => `${r.ceishCode || 'Sin código'}: ${this.reportLabel(r)}`);
   });
 
-  /** Sección II del detalle: todo lo que no es informe (incluye `itemTipo` null, anterior a SG08b). */
+  selectedRenewalLabels = computed(() => {
+    const ids = this.selectedRenewalIds();
+    return this.pendingRenewalRequests()
+      .filter((s) => ids.includes(s.solicitudRenovacionId))
+      .map((s) => `${s.ceishCode || 'Sin código'}: ${s.title || 'Sin título'}`);
+  });
+
+  /** Sección II del detalle: protocolos (`itemTipo` null en respuestas anteriores a SG08b). */
   detailProtocols = computed(
     () =>
-      this.selectedMeeting()?.protocols.filter((p) => p.itemTipo !== 'INFORME_SEGUIMIENTO') ?? [],
+      this.selectedMeeting()?.protocols.filter(
+        (p) => p.itemTipo === 'PROTOCOLO' || p.itemTipo === null,
+      ) ?? [],
   );
 
-  /** Sección III del detalle. */
+  /** Sección III del detalle, tabla de informes. */
   detailReports = computed(
     () =>
       this.selectedMeeting()?.protocols.filter((p) => p.itemTipo === 'INFORME_SEGUIMIENTO') ?? [],
+  );
+
+  /** Sección III del detalle, tabla de solicitudes de renovación (F04 spec-ui D20). */
+  detailRenewals = computed(
+    () =>
+      this.selectedMeeting()?.protocols.filter((p) => p.itemTipo === 'SOLICITUD_RENOVACION') ?? [],
   );
 
   ngOnInit() {
     this.loadMeetings(1);
     this.loadPendingProtocols();
     this.loadPendingFollowUpReports();
+    this.loadPendingRenewalRequests();
     this.loadPlaces();
 
     this.callForm.controls['meetingDate'].valueChanges
@@ -1252,6 +1376,17 @@ export class CallsManagementPage implements OnInit {
       next: (list) => this.pendingFollowUpReports.set(list),
       error: (err) => this.showError(err),
     });
+  }
+
+  loadPendingRenewalRequests() {
+    this.meetingRepo.getPendingRenewalRequests().subscribe({
+      next: (list) => this.pendingRenewalRequests.set(list),
+      error: (err) => this.showError(err),
+    });
+  }
+
+  renewalStatusLabel(s: PendingRenewalRequest): string {
+    return ESTADO_RENOVACION_LABEL[s.estado];
   }
 
   reportLabel(r: PendingFollowUpReport): string {
@@ -1446,6 +1581,7 @@ export class CallsManagementPage implements OnInit {
       });
       this.selectedVersionIds.set([]);
       this.selectedReportIds.set([]);
+      this.selectedRenewalIds.set([]);
       this.searchTerm.set('');
       this.evalDateSuggested.set(false);
     }
@@ -1477,12 +1613,24 @@ export class CallsManagementPage implements OnInit {
     );
   }
 
+  isRenewalSelected(solicitudRenovacionId: number): boolean {
+    return this.selectedRenewalIds().includes(solicitudRenovacionId);
+  }
+
+  onToggleRenewal(solicitudRenovacionId: number) {
+    this.selectedRenewalIds.update((ids) =>
+      ids.includes(solicitudRenovacionId)
+        ? ids.filter((id) => id !== solicitudRenovacionId)
+        : [...ids, solicitudRenovacionId],
+    );
+  }
+
   onSubmitCall() {
     if (this.callForm.invalid) return;
 
     if (!this.hasAgendaItems()) {
       this.snackBar.open(
-        '⚠️ Debe seleccionar al menos un protocolo o informe de seguimiento.',
+        '⚠️ Debe seleccionar al menos un protocolo, informe de seguimiento o solicitud de renovación.',
         'Cerrar',
         { duration: 4000 },
       );
@@ -1499,6 +1647,9 @@ export class CallsManagementPage implements OnInit {
     }
     if (this.selectedReportIds().length > 0) {
       dto.followUpReportIds = [...this.selectedReportIds()];
+    }
+    if (this.selectedRenewalIds().length > 0) {
+      dto.renewalRequestIds = [...this.selectedRenewalIds()];
     }
     if (formVal.evalSubmissionDeadline) {
       dto.evalSubmissionDeadline = new Date(formVal.evalSubmissionDeadline).toISOString();
@@ -1522,6 +1673,7 @@ export class CallsManagementPage implements OnInit {
         this.loadMeetings(1);
         this.loadPendingProtocols();
         this.loadPendingFollowUpReports();
+        this.loadPendingRenewalRequests();
       },
       error: (err) => {
         this.isSubmitting.set(false);

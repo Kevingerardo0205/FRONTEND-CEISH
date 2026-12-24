@@ -1,5 +1,7 @@
 import {
   CreatedMeeting,
+  EstadoRenovacionAgendable,
+  ESTADOS_RENOVACION_AGENDABLE,
   Meeting,
   MeetingContractError,
   MeetingDetail,
@@ -19,6 +21,7 @@ import {
   PaginationMeta,
   PendingFollowUpReport,
   PendingProtocol,
+  PendingRenewalRequest,
   PronunciamientoPleno,
   PRONUNCIAMIENTOS_PLENO,
   RevisionesResumen,
@@ -100,6 +103,8 @@ export class MeetingMapper {
       // TSK-016-SG08b: ausentes en respuestas anteriores a SG08b → null; si vienen, se validan.
       itemTipo: nullableItemTipo(raw, path),
       informeEntregadoId: absentAsNull(raw, 'informeEntregadoId', path, nullableNum),
+      // TSK-016-SG14b: ausente (respuesta anterior) → null; si viene, se valida.
+      solicitudRenovacionId: absentAsNull(raw, 'solicitudRenovacionId', path, nullableNum),
       tipoHito:
         raw['tipoHito'] === null || raw['tipoHito'] === undefined ? null : tipoHito(raw, path),
       numeroSecuencia: absentAsNull(raw, 'numeroSecuencia', path, nullableNum),
@@ -176,6 +181,28 @@ export class MeetingMapper {
   static toPendingFollowUpReports(envelope: unknown): PendingFollowUpReport[] {
     return asArray(MeetingMapper.unwrapData(envelope), 'data').map((r, i) =>
       MeetingMapper.toPendingFollowUpReport(r, `data[${i}]`),
+    );
+  }
+
+  /** GET /meetings/pending-renewal-requests (TSK-016-SG14b). */
+  static toPendingRenewalRequest(value: unknown, path: string): PendingRenewalRequest {
+    const raw = asObject(value, path);
+    return {
+      solicitudRenovacionId: num(raw, 'solicitudRenovacionId', path),
+      protocolId: num(raw, 'protocolId', path),
+      ceishCode: nullableStr(raw, 'ceishCode', path),
+      title: nullableStr(raw, 'title', path),
+      investigatorName: nullableStr(raw, 'investigatorName', path),
+      estado: estadoRenovacion(raw, path),
+      fechaSolicitud: nullableStr(raw, 'fechaSolicitud', path),
+      fechaVencimientoAprobacion: str(raw, 'fechaVencimientoAprobacion', path),
+      fechaVencimientoEfectiva: str(raw, 'fechaVencimientoEfectiva', path),
+    };
+  }
+
+  static toPendingRenewalRequests(envelope: unknown): PendingRenewalRequest[] {
+    return asArray(MeetingMapper.unwrapData(envelope), 'data').map((r, i) =>
+      MeetingMapper.toPendingRenewalRequest(r, `data[${i}]`),
     );
   }
 
@@ -275,6 +302,14 @@ function tipoHito(raw: Raw, path: string): TipoHito {
     throw new MeetingContractError(`${path}.tipoHito`, TIPOS_HITO.join(' | '));
   }
   return v as TipoHito;
+}
+
+function estadoRenovacion(raw: Raw, path: string): EstadoRenovacionAgendable {
+  const v = raw['estado'];
+  if (!ESTADOS_RENOVACION_AGENDABLE.includes(v as EstadoRenovacionAgendable)) {
+    throw new MeetingContractError(`${path}.estado`, ESTADOS_RENOVACION_AGENDABLE.join(' | '));
+  }
+  return v as EstadoRenovacionAgendable;
 }
 
 function absentAsNull<T>(

@@ -11,6 +11,7 @@ import {
   MeetingProtocol,
   PendingFollowUpReport,
   PendingProtocol,
+  PendingRenewalRequest,
 } from '@domain/entities/meeting.entity';
 import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { CallsManagementPage } from './calls-management.page';
@@ -86,6 +87,31 @@ const REPORTS: PendingFollowUpReport[] = [
   },
 ];
 
+const RENEWALS: PendingRenewalRequest[] = [
+  {
+    solicitudRenovacionId: 9,
+    protocolId: 61,
+    ceishCode: 'CEISH-2026-061',
+    title: 'Estudio E',
+    investigatorName: 'Investigadora de prueba',
+    estado: 'SOLICITADA',
+    fechaSolicitud: '2026-12-15T14:00:00.000Z',
+    fechaVencimientoAprobacion: '2027-01-20',
+    fechaVencimientoEfectiva: '2027-02-01',
+  },
+  {
+    solicitudRenovacionId: 12,
+    protocolId: 62,
+    ceishCode: null,
+    title: null,
+    investigatorName: null,
+    estado: 'APLAZADA',
+    fechaSolicitud: null,
+    fechaVencimientoAprobacion: '2027-03-10',
+    fechaVencimientoEfectiva: '2027-03-10',
+  },
+];
+
 const CREATED: CreatedMeeting = {
   id: '22222222-3333-4444-8555-666666666666',
   meetingNumber: 'CEISH-ORD-004-2026',
@@ -110,6 +136,7 @@ function item(order: number, extra: Partial<MeetingProtocol>): MeetingProtocol {
     normativeDeadline: null,
     itemTipo: 'PROTOCOLO',
     informeEntregadoId: null,
+    solicitudRenovacionId: null,
     tipoHito: null,
     numeroSecuencia: null,
     revisionesResumen: null,
@@ -134,6 +161,7 @@ describe('CallsManagementPage', () => {
       total?: number;
       places?: MeetingPlaceOption[];
       reports?: PendingFollowUpReport[];
+      renewals?: PendingRenewalRequest[];
       /** Permisos del usuario simulado (F04-T03). */
       permisos?: string[];
     } = {},
@@ -144,6 +172,7 @@ describe('CallsManagementPage', () => {
       'getById',
       'getPendingProtocols',
       'getPendingFollowUpReports',
+      'getPendingRenewalRequests',
       'getPlaces',
       'create',
       'calculateEvalDate',
@@ -158,6 +187,7 @@ describe('CallsManagementPage', () => {
     );
     repo.getPendingProtocols.and.returnValue(of(PENDING));
     repo.getPendingFollowUpReports.and.returnValue(of(opts.reports ?? REPORTS));
+    repo.getPendingRenewalRequests.and.returnValue(of(opts.renewals ?? RENEWALS));
     repo.getPlaces.and.returnValue(of(opts.places ?? [PLACE]));
     repo.calculateEvalDate.and.returnValue(of('2026-11-11T23:59:00.000Z'));
     repo.registrarPronunciamiento.and.returnValue(of(undefined));
@@ -335,6 +365,229 @@ describe('CallsManagementPage', () => {
     expect(text('[data-testid="meeting-detail"]')).toContain('Convocatoria CEISH-ORD-003-2026');
   });
 
+  describe('solicitudes de renovación (F04-T04)', () => {
+    const root = () => fixture.nativeElement as HTMLElement;
+    const submitButton = () => root().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const rows = () =>
+      Array.from(
+        root().querySelectorAll('[data-testid="pending-renewal-requests"] .minimal-protocol-row'),
+      ).map((r) => r.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+
+    function openForm(renewals?: PendingRenewalRequest[]) {
+      setup({ renewals });
+      page.toggleCreateForm(true);
+      page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
+      fixture.detectChanges();
+    }
+
+    it('lista cada solicitud con código, título, estado, vencimiento efectivo e investigador', () => {
+      openForm();
+      expect(repo.getPendingRenewalRequests).toHaveBeenCalledTimes(1);
+      expect(rows()).toEqual([
+        'CEISH-2026-061 — Estudio E Solicitada · Vence: 01/02/2027 · IP: Investigadora de prueba',
+        'Sin código — Sin título Aplazada · Vence: 10/03/2027 · IP: No registrado',
+      ]);
+    });
+
+    it('sin solicitudes muestra la frase vacía', () => {
+      openForm([]);
+      expect(text('[data-testid="pending-renewal-requests"]')).toBe(
+        'No hay solicitudes de renovación listas para agendar.',
+      );
+    });
+
+    it('la casilla suma al contador y a la vista previa, y al repetir la quita', () => {
+      openForm();
+      expect(text('[data-testid="renewals-title"]')).toContain('(0 seleccionadas)');
+      expect(text('[data-testid="preview-renewals"]')).toBe('(Ninguna solicitud de renovación)');
+
+      const row = root().querySelector<HTMLElement>(
+        '[data-testid="pending-renewal-requests"] .minimal-protocol-row',
+      )!;
+      row.click();
+      fixture.detectChanges();
+      expect(text('[data-testid="renewals-title"]')).toBe(
+        '4. Solicitudes de renovación (1 seleccionadas)',
+      );
+      expect(text('[data-testid="preview-renewals"]')).toBe('CEISH-2026-061: Estudio E');
+
+      row.click();
+      fixture.detectChanges();
+      expect(page.selectedRenewalIds()).toEqual([]);
+    });
+
+    it('solo con renovaciones habilita el envío y manda únicamente renewalRequestIds', () => {
+      openForm();
+      repo.create.and.returnValue(of(CREATED));
+      page.onToggleRenewal(9);
+      fixture.detectChanges();
+      expect(submitButton().disabled).toBeFalse();
+
+      page.onSubmitCall();
+      const dto = repo.create.calls.mostRecent().args[0];
+      expect(dto.renewalRequestIds).toEqual([9]);
+      expect(Object.keys(dto)).not.toContain('followUpReportIds');
+      expect(Object.keys(dto)).not.toContain('protocolVersionIds');
+    });
+
+    it('informes y renovaciones viajan en listas separadas; sin renovaciones no viaja la clave', () => {
+      openForm();
+      repo.create.and.returnValue(of(CREATED));
+      page.onToggleReport(9);
+      page.onToggleRenewal(12);
+      page.onSubmitCall();
+      const dto = repo.create.calls.mostRecent().args[0];
+      expect(dto.followUpReportIds).toEqual([9]);
+      expect(dto.renewalRequestIds).toEqual([12]);
+
+      page.toggleCreateForm(true);
+      page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
+      page.onToggleReport(9);
+      page.onSubmitCall();
+      expect(Object.keys(repo.create.calls.mostRecent().args[0])).not.toContain(
+        'renewalRequestIds',
+      );
+    });
+
+    it('tras crear limpia la selección y recarga las solicitudes pendientes', () => {
+      openForm();
+      repo.create.and.returnValue(of(CREATED));
+      page.onToggleRenewal(9);
+      page.onSubmitCall();
+      expect(page.selectedRenewalIds()).toEqual([]);
+      expect(repo.getPendingRenewalRequests).toHaveBeenCalledTimes(2);
+    });
+
+    it('sesión posterior al vencimiento: se envía sin aviso y el 409 sale con el texto de la API, sin el código (D19)', () => {
+      openForm();
+      const mensaje =
+        'La sesión del 02/02/2027 es posterior al vencimiento del aval (01/02/2027) de la solicitud de renovación con ID 9; elija una fecha de sesión anterior.';
+      repo.create.and.returnValue(
+        throwError(
+          () =>
+            new MeetingApiError(
+              'SESION_POSTERIOR_AL_VENCIMIENTO',
+              `SESION_POSTERIOR_AL_VENCIMIENTO: ${mensaje}`,
+              409,
+            ),
+        ),
+      );
+      page.callForm.patchValue({ meetingDate: '2027-02-02T09:00' });
+      page.onToggleRenewal(9);
+      fixture.detectChanges();
+      expect(submitButton().disabled).toBeFalse();
+      expect(root().querySelector('[data-testid="meeting-error"]')).toBeNull();
+
+      page.onSubmitCall();
+      fixture.detectChanges();
+      expect(repo.create).toHaveBeenCalledTimes(1);
+      expect(text('[data-testid="meeting-error"] span')).toBe(mensaje);
+      expect(snackBar.open).toHaveBeenCalledWith(`❌ ${mensaje}`, 'Cerrar', { duration: 6000 });
+      expect(page.showCreateForm()).toBeTrue();
+      expect(page.selectedRenewalIds()).toEqual([9]);
+    });
+
+    it('los otros errores de renovación llevan texto propio y el detalle de la API', () => {
+      openForm();
+      const casos: [MeetingApiError['code'], string][] = [
+        ['SOLICITUDES_DUPLICADAS', 'Hay solicitudes de renovación repetidas en la selección.'],
+        [
+          'SOLICITUD_RENOVACION_NO_ENCONTRADA',
+          'Una o más solicitudes de renovación no fueron encontradas.',
+        ],
+        [
+          'SOLICITUD_RENOVACION_NO_AGENDABLE',
+          'Solo se pueden agendar solicitudes de renovación solicitadas o aplazadas.',
+        ],
+        [
+          'SOLICITUD_RENOVACION_INFORMES_VENCIDOS',
+          'El protocolo tiene informes de seguimiento vencidos; no se puede agendar su renovación.',
+        ],
+      ];
+      page.onToggleRenewal(9);
+      for (const [code, base] of casos) {
+        repo.create.and.returnValue(
+          throwError(() => new MeetingApiError(code, `${code}: detalle`, 409)),
+        );
+        page.onSubmitCall();
+        expect(page.errorMessage()).toBe(`${base} Detalle: ${code}: detalle`);
+      }
+    });
+
+    describe('detalle: Sección III con dos tablas (D20, D23)', () => {
+      const PROTOCOLO = item(1, { ceishCode: 'CEISH-2026-015' });
+      const INFORME = item(2, {
+        itemTipo: 'INFORME_SEGUIMIENTO',
+        informeEntregadoId: 7,
+        ceishCode: 'CEISH-2026-042',
+        tipoHito: 'INFORME_AVANCE',
+        numeroSecuencia: 2,
+      });
+      const RENOVACION = item(3, {
+        itemTipo: 'SOLICITUD_RENOVACION',
+        solicitudRenovacionId: 9,
+        ceishCode: 'CEISH-2026-061',
+        title: 'Estudio E',
+        investigatorName: 'Investigadora de prueba',
+      });
+
+      function openDetail(protocols: MeetingProtocol[]) {
+        setup({
+          meetings: [meeting('m1', null)],
+          permisos: ['PLENO_RESULTADO_REGISTRAR'],
+        });
+        repo.getById.and.returnValue(of({ ...meeting('m1', null), protocols }));
+        page.onViewCall(page.meetings()[0]);
+        fixture.detectChanges();
+      }
+
+      const codes = (testid: string) =>
+        Array.from(root().querySelectorAll(`[data-testid="${testid}"] tbody tr`)).map(
+          (tr) => tr.querySelectorAll('td')[1]?.textContent?.trim() ?? null,
+        );
+
+      it('cada tipo aparece solo en su tabla; `itemTipo` null va a la Sección II', () => {
+        openDetail([
+          PROTOCOLO,
+          INFORME,
+          RENOVACION,
+          item(4, { itemTipo: null, ceishCode: 'CEISH-2025-001' }),
+        ]);
+        expect(codes('detail-protocols')).toEqual(['CEISH-2026-015', 'CEISH-2025-001']);
+        expect(codes('detail-reports')).toEqual(['CEISH-2026-042']);
+        expect(codes('detail-renewals')).toEqual(['CEISH-2026-061']);
+        expect(text('[data-testid="meeting-detail"]')).toContain(
+          'Solicitudes de renovación del aval (Anexo 25)',
+        );
+      });
+
+      it('solo con renovaciones: hay Sección III, sin tabla de informes ni pronunciamiento', () => {
+        openDetail([RENOVACION]);
+        expect(text('[data-testid="detail-section-3"]')).toBe(
+          'III. Informes de seguimiento y solicitudes de renovación',
+        );
+        expect(root().querySelector('[data-testid="detail-reports"]')).toBeNull();
+        expect(root().querySelector('[data-testid="pronunciamiento-form"]')).toBeNull();
+        const celdas = Array.from(
+          root().querySelectorAll('[data-testid="detail-renewals"] tbody td'),
+        ).map((td) => td.textContent?.trim());
+        expect(celdas).toEqual(['3', 'CEISH-2026-061', 'Estudio E', 'Investigadora de prueba']);
+      });
+
+      it('solo con informes: hay Sección III, sin tabla de renovaciones', () => {
+        openDetail([INFORME]);
+        expect(root().querySelector('[data-testid="detail-section-3"]')).not.toBeNull();
+        expect(root().querySelector('[data-testid="detail-renewals"]')).toBeNull();
+      });
+
+      it('sin informes ni renovaciones no hay Sección III', () => {
+        openDetail([PROTOCOLO]);
+        expect(root().querySelector('[data-testid="detail-section-3"]')).toBeNull();
+        expect(root().querySelector('[data-testid="detail-renewals"]')).toBeNull();
+      });
+    });
+  });
+
   describe('informes de seguimiento (F04-T01)', () => {
     const root = () => fixture.nativeElement as HTMLElement;
     const submitButton = () => root().querySelector<HTMLButtonElement>('button[type="submit"]')!;
@@ -387,7 +640,7 @@ describe('CallsManagementPage', () => {
       page.onSubmitCall();
       expect(repo.create).not.toHaveBeenCalled();
       expect(snackBar.open).toHaveBeenCalledWith(
-        '⚠️ Debe seleccionar al menos un protocolo o informe de seguimiento.',
+        '⚠️ Debe seleccionar al menos un protocolo, informe de seguimiento o solicitud de renovación.',
         'Cerrar',
         { duration: 4000 },
       );
