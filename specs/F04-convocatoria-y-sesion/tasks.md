@@ -12,7 +12,7 @@
 **Capa:** domain → infrastructure → presentation (sin archivos nuevos de código).
 **Rama:** `feat/F04-T04-renovacion-convocatoria`
 **Backend:** TSK-016-SG14b, en `dev` (spec-003 v1.7.57, RF-16.2, decisiones 134 a 137).
-**Estado:** spec escrito; implementación pendiente de la confirmación de la usuaria.
+**Estado:** implementada en `e7d5791` (pendiente de revisión y merge). Resultados en §2.
 
 **Alcance:**
 1. **Corrección del tipo cerrado `MeetingItemTipo` (D23).** `MeetingItemTipo`, `MEETING_ITEM_TIPOS` y
@@ -21,7 +21,7 @@
 2. **Creación (D18).** `GET …/pending-renewal-requests`, sección «4. Solicitudes de renovación»,
    vista previa, botón habilitado con cualquiera de los tres tipos y envío en `renewalRequestIds`.
 3. **Errores (D19, spec-ui §6.5).** Los 5 códigos nuevos; `SESION_POSTERIOR_AL_VENCIMIENTO` con el
-   mensaje de la API tal cual y sin validación de la fecha en el frontend.
+   texto de la API, sin el código delante, y sin validación de la fecha en el frontend.
 4. **Detalle (D20, ajusta D5).** Sección III con dos tablas, cada una solo si tiene filas.
 
 **Fuera de alcance:** pronunciamiento del pleno sobre la renovación (D21, EP10); conteo de
@@ -35,7 +35,7 @@ ausente → `null`, `itemTipo` desconocido → `MeetingContractError`, pendiente
 desconocido → error; adapter: ruta del `GET`, `create()` envía `renewalRequestIds` y lo omite si no
 viene, los 5 códigos tipados; página: filas con estado y «Vence» sin correr el día, lista vacía,
 contador, envío solo con renovaciones, `renewalRequestIds` separado de `followUpReportIds`, limpieza
-y recarga; sesión posterior al vencimiento **sí** se envía y el 409 sale tal cual; detalle con los
+y recarga; sesión posterior al vencimiento **sí** se envía y el 409 sale sin el código; detalle con los
 tres tipos (cada uno solo en su tabla), solo con renovaciones y sin ninguno de los dos (sin
 Sección III); ítem con `itemTipo` `null` en la Sección II.
 
@@ -132,6 +132,45 @@ sin errores en los archivos tocados; build prod exitoso; las 6 mutaciones detect
 ---
 
 ## §2 Resultados
+
+### F04-T04 · Totales (24/12/2026, dos rondas)
+
+| Verificación | Ronda 1 | Ronda 2 |
+|---|---|---|
+| `npx tsc -p tsconfig.app.json --noEmit` | 0 errores | 0 errores |
+| `npx tsc -p tsconfig.spec.json --noEmit` | 0 errores | 0 errores |
+| `npx ng test --watch=false --browsers=ChromeHeadless` en dos mitades (`src/features` y el resto) | 1492 + 696 = 2188 SUCCESS | 1492 + 696 = 2188 SUCCESS |
+| `npx eslint --no-warn-ignored <10 archivos .ts tocados>` | 0 errores, 0 avisos | 0 errores, 0 avisos |
+| `npx ng build --configuration production` | exitoso | exitoso (en una copia de `src`) |
+
+Línea base (Paso 0): `TOTAL: 2169 SUCCESS` → +19 pruebas.
+
+### F04-T04 · Mutaciones
+
+Corridas sobre las 4 specs de reuniones (147 pruebas) en copias aisladas de `src`: el árbol del repo no
+se modificó y al terminar `diff -rq` no dio diferencias. CMP = CallsManagementPage «solicitudes de
+renovación (F04-T04)».
+
+| # | Mutación | Pruebas que fallan (nombre medido) | Tests |
+|---|---|---|---|
+| M1 | `MEETING_ITEM_TIPOS` sin `SOLICITUD_RENOVACION` (código anterior) | MeetingMapper toDetail «ítem SOLICITUD_RENOVACION … el detalle se lee con itemTipo y solicitudRenovacionId»; «… solicitudRenovacionId ausente → null; con otro tipo → MeetingContractError» | 2 FAILED, 145 SUCCESS |
+| M2 | `detailProtocols` con `!== 'INFORME_SEGUIMIENTO'` (código anterior) | CMP «… cada tipo aparece solo en su tabla; `itemTipo` null va a la Sección II» | 1 FAILED, 146 SUCCESS |
+| M3 | `create()` no copia `renewalRequestIds` | MeetingApiAdapter «create() envía renewalRequestIds separado de followUpReportIds (F04-T04)» | 1 FAILED, 146 SUCCESS |
+| M4 | `hasAgendaItems` no cuenta renovaciones | CMP «solo con renovaciones habilita el envío…»; «tras crear limpia la selección…»; «sesión posterior al vencimiento…»; «los otros errores de renovación…» | 4 FAILED, 143 SUCCESS |
+| M5 | Sección III solo si hay informes (D5 anterior) | CMP «… solo con renovaciones: hay Sección III, sin tabla de informes ni pronunciamiento» | 1 FAILED, 146 SUCCESS |
+| M6 | `SESION_POSTERIOR_AL_VENCIMIENTO` sin caso propio (texto propio y «Detalle:» delante) | CMP «sesión posterior al vencimiento: se envía sin aviso y el 409 sale con el texto de la API, sin el código (D19)» | 1 FAILED, 146 SUCCESS |
+| M7 | «Vence» con `fechaVencimientoAprobacion` | CMP «lista cada solicitud con código, título, estado, vencimiento efectivo e investigador» | 1 FAILED, 146 SUCCESS |
+| M8 | «Vence» con `DatePipe` | no detectable: Angular interpreta `YYYY-MM-DD` como fecha local y el resultado es el mismo | 147 SUCCESS |
+| M9 | «Vence» con `fechaEcuador` (agregada: es el error real de correr un día) | CMP «lista cada solicitud con código, título, estado, vencimiento efectivo e investigador» | 1 FAILED, 146 SUCCESS |
+| M10 | el 409 conserva el prefijo del código (agregada) | la misma prueba de M6 | 1 FAILED, 146 SUCCESS |
+
+### F04-T04 · Notas
+
+- M1–M5 y M7–M9 se corrieron antes de quitar el prefijo del 409; ese cambio solo tocó
+  `describeMeetingError` y su prueba. M6 y M10 y las dos rondas se corrieron con el código final.
+- Decisión de la usuaria del 24/12/2026, posterior al spec: el 409 va sin el código delante. D19 y §6.5
+  se actualizaron después del código, igual que la nota sobre `DatePipe` de spec-ui §5.1 (por M8).
+- No se probó en el navegador contra el backend en ejecución: NO EJECUTADO.
 
 ### F04-T03 · Totales (17/12/2026, dos rondas)
 

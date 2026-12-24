@@ -5,8 +5,8 @@
 - 0.4 (24/12/2026, F04-T04) solicitudes de renovación en la convocatoria (spec-003 v1.7.57, RF-16.2,
   decisiones 134 a 137; TSK-016-SG14b del backend). Decisiones de la usuaria del 24/12/2026 (D18–D22):
   (1) sección aparte «4. Solicitudes de renovación» en el formulario, enviada en `renewalRequestIds`;
-  (2) el frontend no valida la fecha de la sesión contra el vencimiento y muestra el 409 del backend
-  tal cual; (3) la Sección III del detalle pasa a tener dos tablas (se ajusta D5); (4) el
+  (2) el frontend no valida la fecha de la sesión contra el vencimiento y muestra el texto del
+  409 del backend, sin el código delante; (3) la Sección III del detalle pasa a tener dos tablas (se ajusta D5); (4) el
   pronunciamiento del pleno sobre la renovación queda fuera; (5) la lista y la tarjeta siguen sin
   conteo de renovaciones. Incluye la corrección de `MeetingItemTipo` (D23): hoy el detalle de una
   convocatoria con una renovación no se abre.
@@ -81,7 +81,7 @@ protocolos, corregir decisión, retiro de piezas viejas.
 | D16 | (0.3) Informe con pronunciamiento: chip con el pronunciamiento y la fecha («Observado · 17/12/2026, 10:30», hora de Ecuador) y, debajo, las observaciones si las hay; sin formulario. Tonos: Aprobado verde, Observado ámbar, Cierre definitivo gris. |
 | D17 | (0.3) Fechas con hora en America/Guayaquil con `fechaHoraEcuador` (`dd/MM/yyyy, HH:mm`): `meetingDate` de la lista y del detalle y `evalSubmissionDeadline` del detalle. No se usa `DatePipe` con `'America/Guayaquil'`: Angular solo acepta desfases (`-0500`) y con un nombre IANA vuelve en silencio a la zona del navegador (`timezoneToOffset` de `@angular/common`). |
 | D18 | (0.4) Sección aparte en el formulario: «4. Solicitudes de renovación», con el mismo patrón de casillas que los informes, contador y mensaje de lista vacía propios. Cada fila: código y título, investigador, estado («Solicitada» o «Aplazada») y «Vence: dd/MM/yyyy». Se envía en `renewalRequestIds`, separado de `followUpReportIds`. |
-| D19 | (0.4) El frontend **no** valida la fecha de la sesión contra `fechaVencimientoEfectiva`: ni bloquea ni avisa. Decide el backend; el mensaje del 409 `SESION_POSTERIOR_AL_VENCIMIENTO` se muestra tal cual lo devuelve la API, sin texto propio delante (§6.5). |
+| D19 | (0.4) El frontend **no** valida la fecha de la sesión contra `fechaVencimientoEfectiva`: ni bloquea ni avisa. Decide el backend; el mensaje del 409 `SESION_POSTERIOR_AL_VENCIMIENTO` se muestra con el texto que devuelve la API (español, con las fechas), **sin el código delante** y sin texto propio (§6.5). |
 | D20 | (0.4) La Sección III tiene **dos tablas separadas**: informes (como hasta 0.3) y solicitudes de renovación, con su propio rótulo. Cada tabla se muestra solo si tiene filas. La Sección II queda solo con protocolos. El PDF del backend también lleva ambos tipos a la Sección III, pero en **una** sola tabla, donde la columna «Informe» de la renovación dice «Solicitud de renovación del aval (Anexo 25)»; la separación en dos tablas es de la pantalla. |
 | D21 | (0.4) El pronunciamiento del pleno sobre la renovación (aprobar, rechazar, aplazar) queda **fuera** de F04-T04 y se remite a EP10 (`specs/F11-vista-por-rol/tasks.md`). La tabla de renovaciones no lleva columna «Pronunciamiento» ni formulario. |
 | D22 | (0.4) Se acepta por ahora que la lista de convocatorias («Expedientes», D8) y la tarjeta de próxima reunión (F01) no cuenten renovaciones: el backend no envía ese conteo. Una convocatoria solo con renovaciones sale como «0 protocolos» y «0 informes». No bloquea esta tarea; ver `tasks.md` §3. |
@@ -136,8 +136,9 @@ Desde 0.4, cada ítem de `GET /api/evaluations/meetings/:id` puede traer `itemTi
   fila: `{código} — {título}`, debajo `{Solicitada | Aplazada} · Vence: dd/MM/yyyy · IP: {investigador}`.
   Sin código, título o investigador: «Sin código», «Sin título», «No registrado», como en los informes.
 - «Vence» usa `fechaVencimientoEfectiva` (incluye prórrogas) con `fechaCalendario`
-  (`shared/utils/fecha-ecuador.util.ts`), no con `DatePipe`: una fecha sin hora no debe pasar por
-  `new Date()`, que en Ecuador mostraría el día anterior.
+  (`shared/utils/fecha-ecuador.util.ts`), no con `fechaEcuador` ni `new Date(texto)`, que leen la
+  fecha como medianoche UTC y en Ecuador mostrarían el día anterior. (Corregido después del código:
+  `DatePipe` no tiene ese problema con fechas sin hora; se usa `fechaCalendario` por uniformidad.)
 - Vacío: «No hay solicitudes de renovación listas para agendar.»
 - El botón «Agendar y Notificar» se habilita con al menos un ítem de cualquiera de los tres tipos.
   Sin ninguno: «Debe seleccionar al menos un protocolo, informe de seguimiento o solicitud de
@@ -238,7 +239,7 @@ mensaje llega con el código delante: `CODIGO: texto`. Si una solicitud falla, n
 
 | Código | En pantalla |
 |---|---|
-| `SESION_POSTERIOR_AL_VENCIMIENTO` (409) | **solo el mensaje de la API, sin modificar** (D19). Ejemplo: «SESION_POSTERIOR_AL_VENCIMIENTO: La sesión del 08/10/2026 es posterior al vencimiento del aval (07/10/2026) de la solicitud de renovación con ID 9; elija una fecha de sesión anterior.» |
+| `SESION_POSTERIOR_AL_VENCIMIENTO` (409) | **solo el texto de la API, sin el prefijo `SESION_POSTERIOR_AL_VENCIMIENTO:`** (D19). Ejemplo: «La sesión del 08/10/2026 es posterior al vencimiento del aval (07/10/2026) de la solicitud de renovación con ID 9; elija una fecha de sesión anterior.» |
 | `SOLICITUDES_DUPLICADAS` (400) | Hay solicitudes de renovación repetidas en la selección. |
 | `SOLICITUD_RENOVACION_NO_ENCONTRADA` (404) | Una o más solicitudes de renovación no fueron encontradas. |
 | `SOLICITUD_RENOVACION_NO_AGENDABLE` (409) | Solo se pueden agendar solicitudes de renovación solicitadas o aplazadas. |
@@ -246,4 +247,5 @@ mensaje llega con el código delante: `CODIGO: texto`. Si una solicitud falla, n
 
 Los cuatro últimos siguen el patrón de §6.1: texto propio y «Detalle: {mensaje de la API}»
 (`describeMeetingError`). `SESION_POSTERIOR_AL_VENCIMIENTO` es la excepción: sin caso propio saldría
-como «Ocurrió un error inesperado. Detalle: …».
+como «Ocurrió un error inesperado. Detalle: …». Si la API no envía texto: «La fecha de la sesión es
+posterior al vencimiento del aval de una solicitud de renovación.»
