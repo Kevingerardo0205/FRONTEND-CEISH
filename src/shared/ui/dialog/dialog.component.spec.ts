@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DialogComponent } from './dialog.component';
+import { DialogTone } from './dialog-tone';
 
 @Component({
   standalone: true,
@@ -11,6 +12,9 @@ import { DialogComponent } from './dialog.component';
       heading="Enviar resolución"
       confirmLabel="Enviar"
       [confirmDisabled]="disabled()"
+      [tone]="tone()"
+      [busy]="busy()"
+      [busyLabel]="busyLabel()"
       [(open)]="open"
       (confirmed)="confirmed = confirmed + 1"
       (closed)="closed = closed + 1"
@@ -23,6 +27,9 @@ import { DialogComponent } from './dialog.component';
 class HostComponent {
   readonly open = signal(false);
   readonly disabled = signal(false);
+  readonly tone = signal<DialogTone | null>(null);
+  readonly busy = signal(false);
+  readonly busyLabel = signal<string | null>(null);
   confirmed = 0;
   closed = 0;
 }
@@ -142,5 +149,103 @@ describe('DialogComponent', () => {
     dialogCmp.close();
 
     expect(host.closed).toBe(0);
+  });
+  describe('variantes (spec-ui F00 §11 D19)', () => {
+    const icon = () => dialog()!.querySelector('.dialog__icon');
+
+    it('sin variante no hay ícono ni clase de variante, como antes de T14d', async () => {
+      await openFromButton();
+
+      expect(icon()).toBeNull();
+      expect(dialog()!.className).not.toMatch(/dialog--/);
+    });
+
+    for (const [tone, ligature] of [
+      ['envio', 'send'],
+      ['decision', 'gavel'],
+      ['peligro', 'warning'],
+    ] as const) {
+      it(`${tone}: ícono decorativo «${ligature}» y clase dialog--${tone}`, async () => {
+        host.tone.set(tone);
+        await openFromButton();
+
+        expect(icon()?.getAttribute('aria-hidden')).toBe('true');
+        expect(icon()?.textContent?.trim()).toBe(ligature);
+        expect(dialog()!.classList).toContain(`dialog--${tone}`);
+        expect(dialog()!.className.match(/dialog--\w+/g)).toEqual([`dialog--${tone}`]);
+      });
+    }
+
+    it('peligro pinta el botón principal con --c-danger; envio, con --c-primary', async () => {
+      const bg = () => getComputedStyle(buttons()[1]).backgroundColor;
+      host.tone.set('peligro');
+      await openFromButton();
+      expect(bg()).toBe('rgb(153, 27, 27)');
+
+      host.tone.set('envio');
+      fixture.detectChanges();
+      expect(bg()).toBe('rgb(63, 81, 181)');
+    });
+  });
+
+  describe('en curso (spec-ui F00 §11 D20)', () => {
+    async function openBusy(): Promise<void> {
+      await openFromButton();
+      host.busy.set(true);
+      fixture.detectChanges();
+    }
+
+    it('marca aria-busy, deshabilita los dos botones y muestra el texto de la variante', async () => {
+      host.tone.set('envio');
+      await openBusy();
+
+      expect(dialog()!.getAttribute('aria-busy')).toBe('true');
+      expect(buttons().every((b) => b.disabled)).toBeTrue();
+      expect(buttons()[1].textContent?.trim()).toBe('Enviando…');
+    });
+
+    it('sin acción en curso no hay aria-busy y el botón dice su texto', async () => {
+      await openFromButton();
+
+      expect(dialog()!.hasAttribute('aria-busy')).toBeFalse();
+      expect(buttons()[1].textContent?.trim()).toBe('Enviar');
+    });
+
+    it('el texto propio gana al de la variante; sin variante ni texto propio, «Procesando…»', async () => {
+      await openBusy();
+      expect(buttons()[1].textContent?.trim()).toBe('Procesando…');
+
+      host.tone.set('decision');
+      fixture.detectChanges();
+      expect(buttons()[1].textContent?.trim()).toBe('Registrando…');
+
+      host.busyLabel.set('Subiendo…');
+      fixture.detectChanges();
+      expect(buttons()[1].textContent?.trim()).toBe('Subiendo…');
+    });
+
+    it('Esc no la cierra mientras la acción está en curso', async () => {
+      await openBusy();
+
+      dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+
+      expect(dialog()).not.toBeNull();
+      expect(host.open()).toBeTrue();
+      expect(host.closed).toBe(0);
+    });
+
+    it('close() y confirm() no hacen nada mientras la acción está en curso', async () => {
+      await openBusy();
+      const dialogCmp = fixture.debugElement.children
+        .map((c) => c.componentInstance)
+        .find((c): c is DialogComponent => c instanceof DialogComponent)!;
+
+      dialogCmp.close();
+      dialogCmp.confirm();
+
+      expect(host.closed).toBe(0);
+      expect(host.confirmed).toBe(0);
+    });
   });
 });

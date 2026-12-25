@@ -2,28 +2,39 @@
   <div class="dialog-backdrop">
     <div
       class="dialog"
+      [class.dialog--envio]="tone() === 'envio'"
+      [class.dialog--decision]="tone() === 'decision'"
+      [class.dialog--peligro]="tone() === 'peligro'"
       role="dialog"
       aria-modal="true"
       [attr.aria-labelledby]="headingId"
+      [attr.aria-busy]="busy() ? 'true' : null"
       cdkTrapFocus
       [cdkTrapFocusAutoCapture]="true"
       (keydown.escape)="close()"
     >
-      <h2 class="dialog__title" [id]="headingId">{{ heading() }}</h2>
+      <div class="dialog__header">
+        @if (icon(); as i) {
+          <span class="dialog__icon" aria-hidden="true">
+            <span class="material-icons">{{ i }}</span>
+          </span>
+        }
+        <h2 class="dialog__title" [id]="headingId">{{ heading() }}</h2>
+      </div>
       <div class="dialog__body">
         <ng-content />
       </div>
       <div class="dialog__actions">
-        <button type="button" class="dialog__button" (click)="close()">
+        <button type="button" class="dialog__button" [disabled]="busy()" (click)="close()">
           {{ cancelLabel() }}
         </button>
         <button
           type="button"
           class="dialog__button dialog__button--primary"
-          [disabled]="confirmDisabled()"
-          (click)="confirmed.emit()"
+          [disabled]="confirmDisabled() || busy()"
+          (click)="confirm()"
         >
-          {{ confirmLabel() }}
+          {{ primaryLabel() }}
         </button>
       </div>
     </div>
