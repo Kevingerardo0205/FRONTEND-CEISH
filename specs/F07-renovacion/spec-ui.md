@@ -1,7 +1,10 @@
 # F07 · Renovación: solicitud del investigador en el espacio del protocolo — spec-ui
 
-**Versión:** 0.2 · **Fecha:** 24/12/2026 · **Rama:** `feat/F07-T01-renovacion-etapa`
+**Versión:** 0.3 · **Fecha:** 25/12/2026 · **Rama:** `feat/F07-T01-renovacion-etapa`
 **Historial:**
+- 0.3 (25/12/2026, después del código `9611954`) desvíos de la implementación, aceptados por la
+  usuaria el 25/12/2026: D5 (caso de uso de la consulta en la raíz), D11 (`GET` tras cualquier
+  `409`) y la entrada de `VENCIDO_SIN_RENOVACION` en `protocol-ui.util.ts`. Ver §2.1.
 - 0.2 (24/12/2026) la usuaria confirma D5 a D8, D11, D13 y D14 (D5 con `SOLICITADA`) y fija el
   diseño de §3 (D15). D11 precisa el orden tras el `409` de duplicada: primero el `GET`, después el
   error. §6: el envoltorio sale de `ResponseInterceptor` del backend (`{ data, statusCode, message }`).
@@ -66,6 +69,14 @@ con el marcador genérico; esta tarea le pone su página). `:id` es el id numér
 | D15 | (usuaria, 24/12/2026) Diseño de §3: formulario de un campo con el estilo de formularios existente (el de la tarjeta de hito de F06); tarjeta de estado con el `StatusChip`; prórrogas con la misma tabla de F06 (`hito-card__prorrogas`); banda de error con el estilo `hito-card__error` de F06. No se inventa un patrón visual nuevo. |
 
 ---
+
+### 2.1 Desvíos de la implementación (25/12/2026)
+
+| Decisión | Spec | Implementación | Motivo |
+|---|---|---|---|
+| D5 | El caso de uso que consulta si hay solicitud viva va en los `providers` de `workspace/:id` (plan §4). | `DetectarRenovacionVivaUseCase` es `@Injectable({ providedIn: 'root' })`. | Lo inyecta el componente del espacio, y sus pruebas reemplazan los `providers` del componente; en la raíz no depende de la configuración de la ruta. |
+| D11 | Se vuelve a pedir el `GET` antes del error tras el `409` de duplicada. | Se vuelve a pedir el `GET` antes del error tras **cualquier** `409`. | El backend responde `409` con texto plano y sin código (`solicitud-renovacion.enums.ts:47-56`), así que el frontend no distingue la duplicada de las demás. El texto del backend se muestra igual. |
+| D5 (a) | Solo catálogo y etiqueta del espacio. | Además, `VENCIDO_SIN_RENOVACION: { label: 'Vencido sin renovación', cssClass: 'rejected' }` en `src/shared/utils/protocol-ui.util.ts`. | `EstadoUIMap` es `Record<EstadoCatalogKey, …>` (exhaustivo): `tsc` falla (TS2741) si falta la clave nueva del catálogo. |
 
 ## 3. Pantalla: etapa Renovación
 

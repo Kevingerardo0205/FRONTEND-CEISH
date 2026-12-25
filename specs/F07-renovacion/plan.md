@@ -1,7 +1,8 @@
 # F07 · Renovación — plan de construcción
 
-**Versión:** 0.1 · **Fecha:** 24/12/2026
-**Referencia:** `spec-ui.md` v0.1 (D1 a D14).
+**Versión:** 0.2 · **Fecha:** 25/12/2026
+**Referencia:** `spec-ui.md` v0.3 (D1 a D15 y desvíos de §2.1).
+**Historial:** 0.2 (25/12/2026) desvíos de la implementación (§4 y §2); 0.1 (24/12/2026) primer plan.
 
 ---
 
@@ -46,13 +47,14 @@
 | `src/domain/catalogs/estado.catalog.ts` | D5 (a): `VENCIDO_SIN_RENOVACION: { id: 22, categoria: 'PROTOCOLO' }`. El backend lo cataloga como `RENOVACION`; el tipo del frontend solo admite `RECEPCION \| PROTOCOLO` y el estado es del protocolo |
 | `src/features/protocols/domain/workspace-status.ts` | Etiqueta «Vencido sin renovación» |
 | `src/features/protocols/presentation/pages/protocol-workspace/protocol-workspace.component.ts` | D5 (b)-(d): consulta condicionada, una vez por `:id`, y la acción del encabezado |
-| `src/features/protocols/routes.ts` | Ruta `renewal`: `RenewalStagePage` con `providers` de sus casos de uso; providers del caso de uso de D5 en `workspace/:id` |
+| `src/features/protocols/routes.ts` | Ruta `renewal`: `RenewalStagePage` con `providers` de sus casos de uso. **Desvío:** el caso de uso de D5 no va aquí, es `providedIn: 'root'` (§4) |
 | `src/features/protocols/presentation/pages/protocol-workspace/protocol-workspace-stage.page.ts` | Quitar `RENOVACION` del tipo, de `TITLES` y de la condición `:96` (ya no se usa para esa etapa) |
 | `src/app/app.config.ts` | `{ provide: IRenewalRequestPort, useClass: RenewalRequestApiAdapter }` (D6) |
 | `src/infrastructure/api/endpoints.constant.ts` | `FOLLOW_UP.RENEWAL_REQUEST(protocolId)` |
 | `src/features/investigador/presentation/pages/detalle-protocolo/detalle-protocolo.page.ts` | D9: destino del botón |
 | `src/features/investigador/investigador.routes.ts` | D10: quitar `renovacion/:id` |
 | `src/features/dashboard/routes.ts` | D10: quitar `renewals` |
+| `src/shared/utils/protocol-ui.util.ts` | **Desvío (no previsto):** entrada `VENCIDO_SIN_RENOVACION` (chip `rejected`); `EstadoUIMap` es exhaustivo sobre el catálogo y `tsc` la exige |
 
 **Borrados (D10):** `src/features/investigador/presentation/pages/renovaciones/renovaciones.page.ts`,
 `src/features/renewals/routes.ts`, `src/features/renewals/presentation/pages/renewal-request/renewal-request.page.ts`.
@@ -76,8 +78,11 @@ No existía un puerto para `…/renewal-request` (`git grep "IFollowUp\w*Port|Fo
 - `IRenewalRequestPort` → `RenewalRequestApiAdapter` en `app.config.ts` (raíz, D6).
 - `ObtenerSolicitudRenovacionUseCase` y `SolicitarRenovacionUseCase` en los `providers` de la ruta
   `renewal` (como F06).
-- `DetectarRenovacionVivaUseCase` en los `providers` de `workspace/:id` (junto a
-  `PROTOCOL_HEADER_PROVIDERS`).
+- ~~`DetectarRenovacionVivaUseCase` en los `providers` de `workspace/:id`~~. **Desvío (25/12/2026):**
+  `@Injectable({ providedIn: 'root' })`. Lo inyecta `ProtocolWorkspaceComponent`, cuyas pruebas
+  reemplazan los `providers` del componente; el puerto ya es global (D6).
+- Tras **cualquier** `409` del envío la página vuelve a pedir el `GET` antes de mostrar el error
+  (D11 pedía solo la duplicada): el backend no envía un código que permita distinguirlas.
 
 ## 5. Pruebas por capa
 
