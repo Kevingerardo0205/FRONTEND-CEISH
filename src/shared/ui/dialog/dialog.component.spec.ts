@@ -34,6 +34,19 @@ describe('DialogComponent', () => {
   const dialog = () => el.querySelector('[role="dialog"]') as HTMLElement | null;
   const buttons = () => Array.from(dialog()!.querySelectorAll('button')) as HTMLButtonElement[];
 
+  /**
+   * Enfoca un ancla del foco atrapado como lo haría el Tab del usuario. Chrome no dispara el
+   * evento `focus` cuando su ventana no tiene el foco del sistema (`document.hasFocus()` falso):
+   * `activeElement` pasa al ancla, pero el CDK no recibe el evento que lo devuelve al diálogo.
+   * Por eso la prueba fallaba a veces en la suite completa (T14d-0, spec-ui F00 §11 D24).
+   * Se despacha el evento que el navegador omite; si ya se disparó, el CDK vuelve a enfocar
+   * el mismo elemento.
+   */
+  function focusAnchor(anchor: HTMLElement): void {
+    anchor.focus();
+    anchor.dispatchEvent(new FocusEvent('focus'));
+  }
+
   async function openFromButton(): Promise<HTMLButtonElement> {
     const opener = el.querySelector('.opener') as HTMLButtonElement;
     opener.focus();
@@ -75,9 +88,9 @@ describe('DialogComponent', () => {
 
     const anchors = el.querySelectorAll<HTMLElement>('.cdk-focus-trap-anchor');
     expect(anchors.length).toBe(2);
-    anchors[1].focus();
+    focusAnchor(anchors[1]);
     expect(dialog()!.contains(document.activeElement)).toBeTrue();
-    anchors[0].focus();
+    focusAnchor(anchors[0]);
     expect(dialog()!.contains(document.activeElement)).toBeTrue();
   });
 
