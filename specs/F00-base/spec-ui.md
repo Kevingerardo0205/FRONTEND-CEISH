@@ -1,6 +1,6 @@
 # F00 · Base del rediseño — spec-ui
 
-**Versión:** 0.13 · **Fecha:** 25/12/2026 · **Rama:** `feat/f00-t14d-confirmacion` (desde `dev` `150d80e`)
+**Versión:** 0.14 · **Fecha:** 25/12/2026 · **Rama:** `feat/f00-t14d-confirmacion` (desde `dev` `150d80e`)
 **Cubre:** spec-001 RF-EST.1, RF-EST.2, RF-EST.3 y HU-001 (roles fijos) · spec-003 RF-ALR.f (solo la entrada del menú)
 **Actualización 31/10/2026:** F00b se limita al módulo de la SECRETARIA (decisiones D1, D3, D4, D6 y D7).
 **Actualización 10/11/2026 (v0.3):** el menú lateral de los 4 roles se define en F10 (`specs/F10-menu-por-rol/`). D1, §2, §4 y §10 remiten a F10.
@@ -17,6 +17,8 @@
 **Actualización 25/12/2026 (v0.12, T14d):** Paso 0 de T14d (frontend `dev` `150d80e`) y decisiones de la usuaria del 25/12/2026. Nueva §11, «Confirmación de acciones irreversibles»: clasifica las 15 acciones del inventario sin confirmación como irreversibles (14) o reversibles (1) según §6.2 (D17); define `ConfirmationService`, que abre el `Dialog` sin escribirlo en cada pantalla (D18), sus variantes `envio`, `decision` y `peligro` (D19), el estado «enviando» (D20) y el formato del cuerpo (D21); deja la confirmación en dos pasos (prórroga y parámetros) como componente propio de cada pantalla (D22); retira `ConfirmDialogComponent`, `NotificationService.confirm()` y el componente sin uso `user-list` (D23), y corrige la prueba intermitente de foco de `Dialog` (D24). Cambian §5 (fila `Dialog`), §6.2 y §9 (criterios 14 a 21). La acción reversible pasa a la tarea T14e (`UndoToast`), que no se implementa en T14d.
 
 **Actualización 25/12/2026 (v0.13, T14d, revisión de la usuaria):** spec 0.12 aprobada, con dos decisiones sobre lo que había quedado sin clasificar: **subir el PET del asistente IA es irreversible** y entra en T14d (fila 16 de D17, variante `peligro`), y **reenviar la invitación de un usuario es reversible**, fuera de T14d (a T14e, sin prioridad). Quedan 15 acciones irreversibles en el alcance.
+
+**Actualización 25/12/2026 (v0.14, T14d, pedido de la usuaria antes de T14d-3):** la fila 9 de la tabla de textos de D21 se separa en tres casos. La rama con solicitudes (`APROBADO_CON_CONDICION`) conserva el texto de la pantalla. La rama sin solicitudes (`APROBADO_DEFINITIVO`, `NO_APROBADO`), que antes no tenía texto propio, tiene uno para la primera carta y otro para el reemplazo de la carta vigente. Fuente: en esa rama la carta se puede reemplazar con motivo y la anterior queda como «Reemplazada» en el historial (`resolution-stage.page.ts`, `reemplazoNoDisponible`); el investigador ve el resultado del pleno desde que hay carta vigente (F11, `tasks.md`, regla 2).
 ---
 
 ## 1. Alcance
@@ -302,7 +304,9 @@ Regla de §6.2. **Lista confirmada por la usuaria el 25/12/2026:** las 13 accion
 | 6 | Finalizar la revisión de documentos | Finalizar revisión | Se generará el código CEISH del protocolo y la recepción quedará cerrada. | Título · Documentos aprobados (N de M) |
 | 7 | Asignar evaluadores | Asignar y notificar | Cada evaluador recibirá su oficio por correo en este momento. Para cambiar a un evaluador después hará falta una reasignación con motivo. | Código · Tipo de revisión · Evaluadores (lista «nombre — perfil») |
 | 8 | Agendar y notificar la sesión | Agendar y notificar | Se creará la sesión y se enviará la convocatoria. El aviso enviado no se puede retirar. | Tipo · Fecha y hora · Lugar · Protocolos · Informes · Renovaciones (cantidades) |
-| 9 | Registrar la carta firmada | Registrar carta | El texto de `textoConfirmacion` de la pantalla, sin cambios | Anexo · Archivo · un par por grupo de solicitudes (lista), solo si las hay |
+| 9a | Registrar la carta firmada | Registrar carta | El texto de `textoConfirmacion` de la pantalla, sin cambios | Anexo · Archivo · un par por grupo de solicitudes (lista) |
+| 9b | Registrar la carta firmada | Registrar carta | La carta quedará como versión oficial y el investigador verá el resultado del pleno desde este momento. Para corregirla después hará falta un reemplazo con motivo, que queda en el historial. | Resultado · Anexo · Archivo |
+| 9c | Reemplazar la carta firmada | Reemplazar carta | Esta carta pasará a ser la versión oficial. La carta vigente quedará en el historial como reemplazada, con el motivo que escribió. | Resultado · Anexo · Archivo · Motivo del reemplazo |
 | 10 | Emitir la resolución | Emitir resolución | La resolución quedará emitida con el resultado consolidado y no se podrá modificar. | Código · Resultado · Archivo |
 | 11 | Generar y enviar la resolución | Generar y enviar | Se generará la resolución oficial y se enviará. El envío no se puede retirar. | Código · Tipo de resolución |
 | 12 | Enviar el dictamen final | Enviar dictamen | Su dictamen quedará enviado y ya no podrá editarlo. | Código · Dictamen |
@@ -312,6 +316,8 @@ Regla de §6.2. **Lista confirmada por la usuaria el 25/12/2026:** las 13 accion
 | 16 | Reemplazar el PET del asistente | Subir PET | El asistente usará esta normativa desde ahora, para todos los roles; el PET anterior no se guarda. | PET actual · Archivo nuevo |
 | P | Registrar el pronunciamiento | Registrar pronunciamiento | El pronunciamiento no se puede cambiar una vez registrado. | Código · Ítem · Pronunciamiento |
 | R | Revocar el acceso | Revocar acceso | La persona ya no podrá ingresar al sistema. | Nombre · Roles |
+
+Fila 9 (v0.14): **9a** cuando el resultado exige solicitudes (`APROBADO_CON_CONDICION`; en ese caso la pantalla no permite reemplazar); **9b** sin solicitudes y sin carta vigente; **9c** sin solicitudes y con carta vigente. Las tres usan la variante `decision`.
 
 Si al implementar un punto el dato de un par no está cargado en la pantalla, el par no se agrega (no se pide al backend) y se anota en `tasks.md`.
 
