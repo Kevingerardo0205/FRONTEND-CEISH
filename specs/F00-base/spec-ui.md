@@ -1,6 +1,6 @@
 # F00 · Base del rediseño — spec-ui
 
-**Versión:** 0.12 · **Fecha:** 25/12/2026 · **Rama:** `feat/f00-t14d-confirmacion` (desde `dev` `150d80e`)
+**Versión:** 0.13 · **Fecha:** 25/12/2026 · **Rama:** `feat/f00-t14d-confirmacion` (desde `dev` `150d80e`)
 **Cubre:** spec-001 RF-EST.1, RF-EST.2, RF-EST.3 y HU-001 (roles fijos) · spec-003 RF-ALR.f (solo la entrada del menú)
 **Actualización 31/10/2026:** F00b se limita al módulo de la SECRETARIA (decisiones D1, D3, D4, D6 y D7).
 **Actualización 10/11/2026 (v0.3):** el menú lateral de los 4 roles se define en F10 (`specs/F10-menu-por-rol/`). D1, §2, §4 y §10 remiten a F10.
@@ -15,6 +15,8 @@
 **Actualización 20/11/2026 (v0.11, F11):** §2 enlaza la matriz rol × etapa de F11 (`specs/F11-vista-por-rol/spec-ui.md` §3): qué ve y qué hace cada rol activo en cada etapa del protocolo (decisiones de la usuaria del 20/11/2026).
 
 **Actualización 25/12/2026 (v0.12, T14d):** Paso 0 de T14d (frontend `dev` `150d80e`) y decisiones de la usuaria del 25/12/2026. Nueva §11, «Confirmación de acciones irreversibles»: clasifica las 15 acciones del inventario sin confirmación como irreversibles (14) o reversibles (1) según §6.2 (D17); define `ConfirmationService`, que abre el `Dialog` sin escribirlo en cada pantalla (D18), sus variantes `envio`, `decision` y `peligro` (D19), el estado «enviando» (D20) y el formato del cuerpo (D21); deja la confirmación en dos pasos (prórroga y parámetros) como componente propio de cada pantalla (D22); retira `ConfirmDialogComponent`, `NotificationService.confirm()` y el componente sin uso `user-list` (D23), y corrige la prueba intermitente de foco de `Dialog` (D24). Cambian §5 (fila `Dialog`), §6.2 y §9 (criterios 14 a 21). La acción reversible pasa a la tarea T14e (`UndoToast`), que no se implementa en T14d.
+
+**Actualización 25/12/2026 (v0.13, T14d, revisión de la usuaria):** spec 0.12 aprobada, con dos decisiones sobre lo que había quedado sin clasificar: **subir el PET del asistente IA es irreversible** y entra en T14d (fila 16 de D17, variante `peligro`), y **reenviar la invitación de un usuario es reversible**, fuera de T14d (a T14e, sin prioridad). Quedan 15 acciones irreversibles en el alcance.
 ---
 
 ## 1. Alcance
@@ -183,7 +185,7 @@ Fuente: spec-001 HU-001. Los roles **no se editan** desde el sistema. Una person
 11. La versión `"2.0"` se muestra como `v2`; si no se puede leer un número entero (por ejemplo `"2.5"`, vacío o ausente), no se muestra (EP1).
 12. El contenido del AppShell deja a cada lado 16 px a 320 y 599 px, 1.5rem (24 px) a 600 y 1023 px y 2.5rem (40 px) a 1024 px; a 320 px el AppShell no tiene desplazamiento horizontal; el menú mide 280 px y la barra 64 px en todos esos anchos (D16 de F00, SH1).
 13. En el espacio del protocolo la barra marca la `etapa` de `GET /protocols/:id` (también Seguimiento); con `etapa` `null` o desconocida no hay barra. En el encabezado, `riskLevel` `null` se muestra `Nivel de riesgo: Sin fijar` y sin la clave no aparece (EP1b, F10 D19).
-14. En cada punto de la tabla de D17 marcado «irreversible», pulsar la acción abre la confirmación con el título, el botón y la variante de esa fila y **no** llama al caso de uso; Cancelar, Esc o cambiar de ruta la cierran sin llamarlo; el botón principal lo llama **una sola vez** (T14d).
+14. En cada uno de los 15 puntos de la tabla de D17 marcados «irreversible», pulsar la acción abre la confirmación con el título, el botón y la variante de esa fila y **no** llama al caso de uso; Cancelar, Esc o cambiar de ruta la cierran sin llamarlo; el botón principal lo llama **una sola vez** (T14d).
 15. Mientras la acción está en curso, la confirmación sigue abierta con `aria-busy="true"`, los dos botones deshabilitados y el texto «enviando» de la variante en el botón principal; Esc y Cancelar no la cierran. Al terminar, bien o con error, se cierra y la pantalla muestra su aviso de siempre (D20).
 16. Variantes: `envio` muestra el ícono `send` en tono azul; `decision`, `gavel` en tono ámbar; `peligro`, `warning` en tono rojo y el botón principal rojo. El ícono es decorativo (`aria-hidden="true"`) y el título dice la acción, sin depender del color (D19).
 17. El cuerpo muestra primero la consecuencia y después el resumen como lista de pares `etiqueta: valor` (un valor con varios elementos va como lista); un par sin valor no se muestra (D21).
@@ -208,7 +210,7 @@ Fuente: spec-001 HU-001. Los roles **no se editan** desde el sistema. Una person
 
 ### D17 — Clasificación de las 15 acciones
 
-Regla de §6.2. **Lista confirmada por la usuaria el 25/12/2026:** las 13 acciones marcadas ⚠ en el inventario del Paso 0 más la 1 y la 9 de esta tabla, que tenían revisión o confirmación solo en parte. **Corrección del inventario:** la propuesta de riesgo se envía desde `PeerRiskAssessmentPage` (con ruta, `evaluations/routes.ts:97`); el `PeerRiskAssessmentFormComponent` que citaba el inventario no lo abre ningún archivo (`git grep PeerRiskAssessmentForm` solo da su propio archivo).
+Regla de §6.2. **Lista confirmada por la usuaria el 25/12/2026:** las 13 acciones marcadas ⚠ en el inventario del Paso 0 más la 1 y la 9 de esta tabla, que tenían revisión o confirmación solo en parte. **Revisión de la spec (v0.13):** se agrega la fila 16 (subir el PET). Son 16 filas: 15 irreversibles y 1 reversible. **Corrección del inventario:** la propuesta de riesgo se envía desde `PeerRiskAssessmentPage` (con ruta, `evaluations/routes.ts:97`); el `PeerRiskAssessmentFormComponent` que citaba el inventario no lo abre ningún archivo (`git grep PeerRiskAssessmentForm` solo da su propio archivo).
 
 | # | Rol | Acción | Punto de entrada (`dev` `150d80e`) | Clase | Por qué (qué costaría deshacerla) | Variante |
 |---|---|---|---|---|---|---|
@@ -227,6 +229,7 @@ Regla de §6.2. **Lista confirmada por la usuaria el 25/12/2026:** las 13 accion
 | 13 | EVALUADOR | Enviar la propuesta de nivel de riesgo | `peer-risk-assessment.page.ts:752` `onSubmit` | Irreversible | Se registra en la bitácora del protocolo en el acto (spec-002 RF-12.2c) y entra en el cálculo de coincidencia o discrepancia | `decision` |
 | 14 | EVALUADOR | Entregar la revisión de un informe de seguimiento (Anexo 19) | `follow-up-reports.page.ts:419` `entregar` | Irreversible | La revisión entregada pasa a la Secretaría y no se reemplaza (F12) | `envio` |
 | 15 | SECRETARIA | Reemplazar el archivo de un formato oficial | `template-management.page.ts:155` `onArchivoElegido`, **solo si el formato ya tiene archivo** | Irreversible (**decisión de la usuaria, 25/12/2026**, entre dos lecturas: reversible porque se puede volver a subir el anterior, o irreversible porque el servidor lo sobrescribe sin historial) | El `.docx` anterior se sobrescribe sin copia en el sistema y los investigadores descargan el nuevo desde ese momento. Subir el primer archivo de un formato que no tenía, o crear un formato nuevo (`guardar`, `:268`), no lleva confirmación | `peligro` |
+| 16 | SECRETARIA | Subir el PET del asistente IA | `ai-assistant-admin.page.ts:431` `uploadPdf` | Irreversible (**decisión de la usuaria, 25/12/2026, v0.13**) | Sobrescribe el PET sin historial y cambia en el acto la normativa en la que se basa el asistente para todos los roles (además limpia el chat, `:446`). Por esta segunda razón se confirma **siempre**, también cuando aún no había PET. Elegir los roles autorizados (`saveRolesConfig`, `:471`) no forma parte de esta fila | `peligro` |
 
 **Además pasan al servicio (ya confirmaban, con otro mecanismo):**
 
@@ -239,7 +242,7 @@ Regla de §6.2. **Lista confirmada por la usuaria el 25/12/2026:** las 13 accion
 - Los 3 `window.confirm` de `security.page.ts` (`:251`, `:290`, `:358`): la pantalla no tiene ruta (`admin/security` redirige desde F00-T01b, `dashboard/routes.ts:29-33`; `git grep` no encuentra `SECURITY_ROUTES` ni `SecurityPage` fuera de su carpeta). Se retiran cuando F08 borre `features/security` (plan §10). **Decisión de la usuaria, 25/12/2026.**
 - Prórroga de un hito y cambio de un parámetro del sistema: ya confirman, en dos pasos (D22).
 - Los modales que son el formulario de la acción (`modal-reasignacion`, `extend-role-dialog`, `suspend-role-dialog`, `role-form-dialog`, `amendment-review-dialog`) y el modal propio de aceptar el cronograma: no son parte de las 15.
-- Acciones del inventario sin ⚠ que no se clasificaron aquí: reenviar la invitación de un usuario (envía un correo) y subir el PET del asistente IA. Quedan anotadas en `tasks.md` para una decisión aparte.
+- Reenviar la invitación de un usuario (`user-management.page.ts:334`): **reversible** (decisión de la usuaria, 25/12/2026, v0.13). No cambia el estado de ningún expediente y repetirla no hace daño real. Si acaso, entra en T14e, sin prioridad.
 
 ### D18 — `ConfirmationService`: abrir la confirmación sin escribirla en la pantalla
 
@@ -306,6 +309,7 @@ Regla de §6.2. **Lista confirmada por la usuaria el 25/12/2026:** las 13 accion
 | 13 | Enviar la propuesta de riesgo | Enviar propuesta | Su propuesta queda registrada en la bitácora del protocolo y cuenta para fijar el nivel de riesgo. No podrá cambiarla. | Código · Nivel propuesto · Archivo |
 | 14 | Entregar la revisión del informe | Entregar revisión | La Secretaría recibirá su revisión (Anexo 19). Después de entregarla no podrá reemplazarla. | Código · Informe · Archivo |
 | 15 | Reemplazar el archivo del formato | Reemplazar archivo | El archivo actual se sobrescribe y el sistema no guarda una copia. Desde este momento se descargará el nuevo. | Formato (código · nombre) · Archivo actual · Archivo nuevo |
+| 16 | Reemplazar el PET del asistente | Subir PET | El asistente usará esta normativa desde ahora, para todos los roles; el PET anterior no se guarda. | PET actual · Archivo nuevo |
 | P | Registrar el pronunciamiento | Registrar pronunciamiento | El pronunciamiento no se puede cambiar una vez registrado. | Código · Ítem · Pronunciamiento |
 | R | Revocar el acceso | Revocar acceso | La persona ya no podrá ingresar al sistema. | Nombre · Roles |
 

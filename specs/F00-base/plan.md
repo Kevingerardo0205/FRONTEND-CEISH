@@ -89,7 +89,7 @@ Spec: `spec-ui.md` §11 (v0.12), D17 a D24. Rama `feat/f00-t14d-confirmacion` (d
 | `src/shared/ui/dialog/dialog.component.{ts,html,scss}` + spec | Inputs `tone` (`ConfirmationKind \| null`, por defecto `null`) y `busy` (por defecto `false`), y `busyLabel`; ícono decorativo por variante; con `busy`: `aria-busy`, botones deshabilitados, Esc y Cancelar sin efecto. La corrección de la prueba de foco sale de T14d-0 (D24) |
 | `src/styles/_tokens.scss` | `--c-danger: #991b1b` y `--c-danger-dark: #7f1d1d` (spec-ui §3) |
 | `src/app/app.component.ts` | Monta `<app-confirmation-host />` junto a `<app-undo-toast-host />` |
-| Las 14 páginas de D17 (filas 1 a 4 y 6 a 15) + sus specs | La acción llama a `confirmation.confirm({ …, action: () => useCase.execute(…) })` y conserva sus manejadores `next` y `error`. Las que tenían `app-dialog` (carta firmada) dejan la plantilla y el signal de pendiente |
+| Las 15 páginas de D17 (filas 1 a 4 y 6 a 16, spec-ui v0.13) + sus specs | La acción llama a `confirmation.confirm({ …, action: () => useCase.execute(…) })` y conserva sus manejadores `next` y `error`. Las que tenían `app-dialog` (carta firmada) dejan la plantilla y el signal de pendiente |
 | `calls-management.page.ts` (pronunciamiento) + spec | Sale el `app-dialog` de la plantilla, `pendingPronunciamiento` e `isRegisteringPronunciamiento` como «enviando» |
 | `user-management.page.ts` + spec | Revocar acceso con `ConfirmationService` (variante `peligro`) |
 | `otorgar-prorroga.dialog.ts`, `editar-parametro.dialog.ts` + specs | `busy` en lugar de `confirmDisabled` durante el envío y `app-confirmation-body` en el paso «confirmar» (D22) |
