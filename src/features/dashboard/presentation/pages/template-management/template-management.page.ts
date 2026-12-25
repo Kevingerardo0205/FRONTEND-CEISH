@@ -18,6 +18,7 @@ import { UploadTemplateFileUseCase } from '@features/documents/application/use-c
 import { IDocumentRepositoryPort, Template } from '@domain/ports/IDocumentRepositoryPort';
 import { abrirEnPestana } from '@shared/utils/descarga-en-pestana.util';
 import { PageHeaderComponent } from '@shared/ui/page-header/page-header.component';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import { StatusChipComponent } from '@shared/ui/status-chip/status-chip.component';
 import {
   EmptyStateComponent,
@@ -69,6 +70,7 @@ export class TemplateManagementPage implements OnInit {
   private readonly documentRepo = inject(IDocumentRepositoryPort);
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly confirmation = inject(ConfirmationService);
 
   private readonly recargar$ = new Subject<void>();
 
@@ -164,12 +166,32 @@ export class TemplateManagementPage implements OnInit {
       this.ponerError(f.code, TEXTOS_FORMATOS.noDocx);
       return;
     }
-    this.marcar(this.subiendo, f.code, true);
-    this.subir(f.code, archivo).subscribe((ok) => {
+    const reemplaza = this.tieneArchivo(f);
+    const subida$ = () => {
+      this.marcar(this.subiendo, f.code, true);
+      return this.subir(f.code, archivo);
+    };
+    // F00 T14d (spec-ui §11 D17 fila 15): solo reemplazar un archivo existente pide confirmación.
+    const resultado$ = reemplaza
+      ? this.confirmation.confirm({
+          kind: 'peligro',
+          heading: 'Reemplazar el archivo del formato',
+          consequence:
+            'El archivo actual se sobrescribe y el sistema no guarda una copia. Desde este momento se descargará el nuevo.',
+          summary: [
+            { label: 'Formato', value: `${f.code} · ${f.name}` },
+            { label: 'Archivo actual', value: f.filePath?.split('/').pop() },
+            { label: 'Archivo nuevo', value: archivo.name },
+          ],
+          confirmLabel: 'Reemplazar archivo',
+          action: subida$,
+        })
+      : subida$();
+    resultado$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((ok) => {
       this.marcar(this.subiendo, f.code, false);
       if (ok) {
         // La fila cambia ya: si la recarga falla, no contradice el aviso.
-        this.actualizarFila({ ...f, filePath: this.tieneArchivo(f) ? f.filePath : archivo.name });
+        this.actualizarFila({ ...f, filePath: reemplaza ? f.filePath : archivo.name });
         this.aviso.set(`Archivo de ${f.name} actualizado.`);
         this.cargar();
       } else {

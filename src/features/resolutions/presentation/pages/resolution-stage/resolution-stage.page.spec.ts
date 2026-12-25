@@ -15,7 +15,11 @@ import {
   MENSAJE_SUBIDA_ARCHIVO,
   OpcionesSolicitud,
 } from '@domain/entities/resolucion-contexto.entity';
-import { MENSAJE_SOLICITUDES_MINIMAS } from '../../../application/subir-carta-firmada.use-case';
+import {
+  MENSAJE_MOTIVO_REEMPLAZO,
+  MENSAJE_SOLICITUDES_MINIMAS,
+} from '../../../application/subir-carta-firmada.use-case';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import {
   AVISO_INMUTABLE,
@@ -25,6 +29,8 @@ import {
   TEXTO_LEGACY,
   TEXTO_LEGACY_INVESTIGADOR,
   TEXTO_CONFIRMACION,
+  TEXTO_CONFIRMACION_PRIMERA_CARTA,
+  TEXTO_CONFIRMACION_REEMPLAZO,
   TEXTO_ERROR_OPCIONES,
   TEXTO_NO_SUBIDA,
   TEXTO_PENDIENTE,
@@ -136,6 +142,15 @@ function existe(fixture: ComponentFixture<ResolutionStagePage>, selector: string
 }
 
 /** Entrega un PDF al campo de archivo, como lo haría el navegador tras elegirlo. */
+/** F00 T14d (spec-ui §11 D17 fila 9): la confirmación abierta, o `null`. */
+const confirmacionAbierta = () => TestBed.inject(ConfirmationService).current();
+
+/** Acepta la confirmación abierta y refresca la vista. */
+function aceptar(fixture: ComponentFixture<ResolutionStagePage>): void {
+  TestBed.inject(ConfirmationService).accept();
+  fixture.detectChanges();
+}
+
 function elegirArchivo(fixture: ComponentFixture<ResolutionStagePage>): File {
   const archivo = new File(['%PDF-1.4'], 'carta.pdf', { type: 'application/pdf' });
   const campo = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="input-archivo"]') as HTMLInputElement;
@@ -371,7 +386,10 @@ describe('ResolutionStagePage con el ErrorInterceptor real', () => {
       providers: [
         provideHttpClient(withInterceptorsFromDi()),
         provideHttpClientTesting(),
-        proveedoresErrorInterceptor(jasmine.createSpyObj<Router>('Router', ['navigate', 'navigateByUrl'])),
+        proveedoresErrorInterceptor(
+          // `events`: ConfirmationService cierra la confirmación al navegar (F00 T14d).
+          jasmine.createSpyObj<Router>('Router', ['navigate', 'navigateByUrl'], { events: new Subject() }),
+        ),
         { provide: IResolucionContextoPort, useClass: ResolucionContextoAdapter },
         { provide: ActiveRoleFacade, useValue: { activeRole: signal<RoleCode | null>('SECRETARIA').asReadonly() } },
         {
@@ -411,6 +429,7 @@ describe('ResolutionStagePage con el ErrorInterceptor real', () => {
     const pagina = fixture.componentInstance;
     elegirArchivo(fixture);
     pagina.subirCarta(pagina.actual()!);
+    TestBed.inject(ConfirmationService).accept();
     http
       .expectOne(`${CARTAS}/upload-url`)
       .flush(cuerpoErrorBackend(409, 'La convocatoria fue cancelada.'), { status: 409, statusText: 'Conflict' });
@@ -452,7 +471,8 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     (fixture.nativeElement as HTMLElement).querySelector(selector) as T | null;
   const casilla = (fixture: Fixture, grupo: 'CORREGIR' | 'AGREGAR') =>
     buscar<HTMLInputElement>(fixture, `[data-grupo="${grupo}"] input[value="11"]`)!;
-  const dialogo = (fixture: Fixture) => buscar(fixture, '[role="dialog"]');
+  /** La confirmación vive en el servicio, no en la plantilla (F00 T14d). */
+  const dialogo = (_fixture: Fixture) => confirmacionAbierta();
   const alerta = (fixture: Fixture) => buscar(fixture, 'article > [role="alert"]')?.textContent ?? '';
 
   function pulsar(fixture: Fixture, selector: string): void {
@@ -460,7 +480,7 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     fixture.detectChanges();
   }
   const enviar = (fixture: Fixture) => pulsar(fixture, 'form button[type="submit"]');
-  const confirmar = (fixture: Fixture) => pulsar(fixture, '[role="dialog"] .dialog__button--primary');
+  const confirmar = (fixture: Fixture) => aceptar(fixture);
   function marcarAmbas(fixture: Fixture): void {
     casilla(fixture, 'CORREGIR').click();
     fixture.detectChanges();
@@ -495,13 +515,20 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     marcarAmbas(fixture);
     enviar(fixture);
 
-    const resumen = buscar(fixture, '[data-testid="resumen-solicitudes"]')!.textContent ?? '';
-    expect(resumen).toContain('Corregir');
-    expect(resumen).toContain('Protocolo de investigación');
-    expect(resumen).toContain('Agregar');
-    expect(resumen).toContain('Carta de interés');
-    expect(dialogo(fixture)!.textContent).toContain('carta.pdf');
-    expect(dialogo(fixture)!.textContent).toContain(TEXTO_CONFIRMACION);
+    expect(dialogo(fixture)).toEqual(
+      jasmine.objectContaining({
+        kind: 'decision',
+        heading: 'Registrar la carta firmada',
+        consequence: TEXTO_CONFIRMACION,
+        confirmLabel: 'Registrar carta',
+        summary: [
+          { label: 'Anexo', value: 'ANEXO_15' },
+          { label: 'Archivo', value: 'carta.pdf' },
+          { label: 'Corregir', value: ['Protocolo de investigación'] },
+          { label: 'Agregar', value: ['Carta de interés'] },
+        ],
+      }),
+    );
     expect(port.solicitarSubida).not.toHaveBeenCalled();
 
     confirmar(fixture);
@@ -524,10 +551,12 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     casilla(fixture, 'AGREGAR').click();
     fixture.detectChanges();
     enviar(fixture);
-    const resumen = buscar(fixture, '[data-testid="resumen-solicitudes"]')!.textContent ?? '';
-    expect(resumen).toContain('Carta de interés');
-    expect(resumen).not.toContain('Corregir');
-    expect(resumen).not.toContain('Protocolo de investigación');
+    expect(dialogo(fixture)?.summary).toEqual([
+      { label: 'Anexo', value: 'ANEXO_15' },
+      { label: 'Archivo', value: 'carta.pdf' },
+      { label: 'Agregar', value: ['Carta de interés'] },
+    ]);
+    TestBed.inject(ConfirmationService).cancel();
   });
 
   it('cancelar la confirmación no sube nada y conserva la selección', () => {
@@ -535,16 +564,18 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     elegirArchivo(fixture);
     marcarAmbas(fixture);
     enviar(fixture);
-    pulsar(fixture, '[role="dialog"] .dialog__button');
+    TestBed.inject(ConfirmationService).cancel();
+    fixture.detectChanges();
     expect(dialogo(fixture)).toBeNull();
     expect(port.solicitarSubida).not.toHaveBeenCalled();
     expect(casilla(fixture, 'CORREGIR').checked).toBeTrue();
 
     enviar(fixture);
     expect(dialogo(fixture)).not.toBeNull();
+    TestBed.inject(ConfirmationService).cancel();
   });
 
-  it('APROBADO_DEFINITIVO: sin casillas, sin confirmación, sin solicitudes y con projectDurationMonths', () => {
+  it('APROBADO_DEFINITIVO: sin casillas ni solicitudes, confirma (9b) y envía projectDurationMonths', () => {
     const { fixture, port } = montar(
       of([condicion({ resultado: 'APROBADO_DEFINITIVO', anexoEsperado: 'ANEXO_13' })]),
       'SECRETARIA',
@@ -559,6 +590,21 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     inputDuracion.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     enviar(fixture);
+    expect(dialogo(fixture)).toEqual(
+      jasmine.objectContaining({
+        kind: 'decision',
+        heading: 'Registrar la carta firmada',
+        consequence: TEXTO_CONFIRMACION_PRIMERA_CARTA,
+        confirmLabel: 'Registrar carta',
+        summary: [
+          { label: 'Resultado', value: 'Aprobado definitivo' },
+          { label: 'Anexo', value: 'ANEXO_13' },
+          { label: 'Archivo', value: 'carta.pdf' },
+        ],
+      }),
+    );
+    expect(port.solicitarSubida).not.toHaveBeenCalled();
+    confirmar(fixture);
     expect(dialogo(fixture)).toBeNull();
     expect(port.registrarCarta).toHaveBeenCalledOnceWith(CONV, CP, {
       claveArchivo: 'cartas/7/v1/x.pdf',
@@ -566,7 +612,7 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     });
   });
 
-  it('NO_APROBADO: sin casillas, sin pedir opciones, sin confirmación y sin la clave solicitudes', () => {
+  it('NO_APROBADO: sin casillas ni opciones, confirma (9b) y no envía la clave solicitudes', () => {
     const { fixture, port } = montar(
       of([condicion({ resultado: 'NO_APROBADO', anexoEsperado: 'ANEXO_13' })]),
       'SECRETARIA',
@@ -575,6 +621,8 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     expect(port.obtenerOpcionesSolicitud).not.toHaveBeenCalled();
     elegirArchivo(fixture);
     enviar(fixture);
+    expect(dialogo(fixture)?.consequence).toBe(TEXTO_CONFIRMACION_PRIMERA_CARTA);
+    confirmar(fixture);
     expect(dialogo(fixture)).toBeNull();
     expect(port.registrarCarta).toHaveBeenCalledOnceWith(CONV, CP, { claveArchivo: 'cartas/7/v1/x.pdf' });
   });
@@ -600,6 +648,51 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     );
     expect(buscar(fixture, 'form')).not.toBeNull();
     expect(buscar(fixture, '[data-testid="reemplazo-no-disponible"]')).toBeNull();
+  });
+
+  it('reemplazo con otro resultado: confirma «Reemplazar la carta firmada» (9c) con el motivo, sin subir antes', () => {
+    const { fixture, port } = montar(
+      of([condicion({ resultado: 'NO_APROBADO', anexoEsperado: 'ANEXO_16', cartaVigente: carta })]),
+      'SECRETARIA',
+    );
+    elegirArchivo(fixture);
+    fixture.componentInstance.motivoReemplazo.setValue('  Firma nueva  ');
+    enviar(fixture);
+
+    expect(dialogo(fixture)).toEqual(
+      jasmine.objectContaining({
+        kind: 'decision',
+        heading: 'Reemplazar la carta firmada',
+        consequence: TEXTO_CONFIRMACION_REEMPLAZO,
+        confirmLabel: 'Reemplazar carta',
+        summary: [
+          { label: 'Resultado', value: 'No aprobado' },
+          { label: 'Anexo', value: 'ANEXO_16' },
+          { label: 'Archivo', value: 'carta.pdf' },
+          { label: 'Motivo del reemplazo', value: 'Firma nueva' },
+        ],
+      }),
+    );
+    expect(port.solicitarSubida).not.toHaveBeenCalled();
+
+    TestBed.inject(ConfirmationService).cancel();
+    fixture.detectChanges();
+    expect(port.solicitarSubida).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.motivoReemplazo.value).toBe('  Firma nueva  ');
+  });
+
+  it('reemplazo sin motivo: avisa sin abrir la confirmación', () => {
+    const { fixture, port } = montar(
+      of([condicion({ resultado: 'NO_APROBADO', anexoEsperado: 'ANEXO_16', cartaVigente: carta })]),
+      'SECRETARIA',
+    );
+    elegirArchivo(fixture);
+    fixture.componentInstance.motivoReemplazo.setValue('   ');
+    enviar(fixture);
+
+    expect(dialogo(fixture)).toBeNull();
+    expect(alerta(fixture)).toContain(MENSAJE_MOTIVO_REEMPLAZO);
+    expect(port.solicitarSubida).not.toHaveBeenCalled();
   });
 
   it('PRESIDENTE no ve casillas ni el aviso de reemplazo y no pide opciones', () => {
@@ -656,6 +749,7 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
       elegirArchivo(fixture);
       fixture.componentInstance.motivoReemplazo.setValue('Firma nueva');
       enviar(fixture);
+      confirmar(fixture);
       expect(alerta(fixture)).toContain(MENSAJE_REGISTRO_SIN_CONFIRMAR);
       expect(alerta(fixture)).not.toContain('no se registró:');
       expect(alerta(fixture)).not.toContain('texto interno');
@@ -670,6 +764,7 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     });
     elegirArchivo(fixture);
     enviar(fixture);
+    confirmar(fixture);
     expect(alerta(fixture)).toContain('El archivo debe ser un PDF.');
     expect(port.obtenerContexto).toHaveBeenCalledTimes(1);
   });
@@ -683,6 +778,7 @@ describe('ResolutionStagePage solicitudes de la carta «aprobado con condición�
     });
     elegirArchivo(fixture);
     enviar(fixture);
+    confirmar(fixture);
     expect(buscar(fixture, 'form')).not.toBeNull();
     expect(alerta(fixture)).toContain('La convocatoria fue cancelada.');
   });
@@ -849,6 +945,7 @@ describe('ResolutionStagePage duración del proyecto y frecuencia manual (TSK-01
 
     (fixture.nativeElement as HTMLElement).querySelector('form')!.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
+    aceptar(fixture);
     expect(port.registrarCarta).toHaveBeenCalledOnceWith(CONV, CP, {
       claveArchivo: 'cartas/7/v1/x.pdf',
       projectDurationMonths: 6,

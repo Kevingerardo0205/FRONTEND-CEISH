@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import { Router, provideRouter } from '@angular/router';
 import { Observable, Subject, defer, of, throwError, EMPTY } from 'rxjs';
 
@@ -252,6 +253,60 @@ describe('TemplateManagementPage — Formatos (F08 CF1)', () => {
         );
         expect(texto(el.querySelector('[role="status"]'))).toBe('');
       }
+    });
+  });
+
+  describe('confirmación del reemplazo (F00 T14d, spec-ui §11 D17 fila 15)', () => {
+    beforeEach(() => crear());
+    const confirmacion = () => TestBed.inject(ConfirmationService).current();
+
+    it('cambiar el archivo de un formato que ya tiene uno abre la confirmación «peligro», sin subir', () => {
+      elegirArchivo(inputDeFila('ZZ_TEST_CON'), 'zz-test-nuevo.docx');
+
+      expect(confirmacion()).toEqual(
+        jasmine.objectContaining({
+          kind: 'peligro',
+          heading: 'Reemplazar el archivo del formato',
+          consequence:
+            'El archivo actual se sobrescribe y el sistema no guarda una copia. Desde este momento se descargará el nuevo.',
+          confirmLabel: 'Reemplazar archivo',
+          summary: [
+            { label: 'Formato', value: `ZZ_TEST_CON · ${CON_ARCHIVO.name}` },
+            { label: 'Archivo actual', value: 'zz_test_con_template.docx' },
+            { label: 'Archivo nuevo', value: 'zz-test-nuevo.docx' },
+          ],
+        }),
+      );
+      expect(upload).not.toHaveBeenCalled();
+      TestBed.inject(ConfirmationService).cancel();
+    });
+
+    it('Cancelar no sube ni muestra aviso, y la fila no queda «Subiendo…»', () => {
+      elegirArchivo(inputDeFila('ZZ_TEST_CON'), 'zz-test-nuevo.docx');
+      TestBed.inject(ConfirmationService).cancel();
+      fixture.detectChanges();
+
+      expect(upload).not.toHaveBeenCalled();
+      expect(texto(el.querySelector('[role="status"]'))).toBe('');
+      expect(boton(fila('ZZ_TEST_CON'), 'Cambiar archivo').disabled).toBeFalse();
+    });
+
+    it('Reemplazar archivo sube una vez y muestra el aviso', () => {
+      const archivo = elegirArchivo(inputDeFila('ZZ_TEST_CON'), 'zz-test-nuevo.docx');
+      TestBed.inject(ConfirmationService).accept();
+      fixture.detectChanges();
+
+      expect(upload).toHaveBeenCalledOnceWith('ZZ_TEST_CON', archivo);
+      expect(texto(el.querySelector('[role="status"]'))).toBe(
+        `Archivo de ${CON_ARCHIVO.name} actualizado.`,
+      );
+    });
+
+    it('el primer archivo de un formato que no tenía no pide confirmación', () => {
+      elegirArchivo(inputDeFila('ZZ_TEST_SIN'), 'zz-test.docx');
+
+      expect(confirmacion()).toBeNull();
+      expect(upload).toHaveBeenCalledTimes(1);
     });
   });
 

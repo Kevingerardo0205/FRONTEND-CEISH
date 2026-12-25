@@ -17,6 +17,7 @@ import {
   LoadAssignmentProtocolUseCase,
 } from '../../../application/load-assignment-protocol.use-case';
 import { ALREADY_ASSIGNED_NOTICE, PeerAssignmentFormPage } from './peer-assignment-form.page';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 
 /** Datos de prueba (personas y protocolo que no existen). Nadie tiene el perfil Bioético. */
 const MEMBERS: AssignmentMember[] = [
@@ -135,6 +136,11 @@ describe('PeerAssignmentFormPage (F03 D3 a D7)', () => {
   const root = () => fixture.nativeElement as HTMLElement;
   const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   const submit = () => root().querySelector('button[type="submit"]') as HTMLButtonElement;
+  /** F00 T14d (spec-ui §11 D17 fila 7): «Asignar evaluadores» abre la confirmación; se confirma. */
+  const enviarYConfirmar = () => {
+    submit().click();
+    TestBed.inject(ConfirmationService).accept();
+  };
   const reason = () => text(root().querySelector('#motivo-asignacion'));
   const buttonByText = (label: string) =>
     Array.from(root().querySelectorAll('button')).find((b) => text(b) === label);
@@ -240,6 +246,8 @@ describe('PeerAssignmentFormPage (F03 D3 a D7)', () => {
       fillValidExpedited();
 
       click('Asignar evaluadores');
+      TestBed.inject(ConfirmationService).accept();
+      fixture.detectChanges();
 
       expect(root().querySelector('.formulario__exito')).not.toBeNull();
       expect(text(root())).not.toContain('Volver a la lista');
@@ -321,6 +329,8 @@ describe('PeerAssignmentFormPage (F03 D3 a D7)', () => {
       fillValidExpedited();
 
       click('Asignar evaluadores');
+      TestBed.inject(ConfirmationService).accept();
+      fixture.detectChanges();
       expect(ensureActive).toHaveBeenCalledWith(15, true);
       gate.set({ kind: 'has', count: 2 });
       fixture.detectChanges();
@@ -667,7 +677,7 @@ describe('PeerAssignmentFormPage (F03 D3 a D7)', () => {
       expect(submit().disabled).toBeFalse();
       expect(root().querySelector('#motivo-asignacion')).toBeNull();
 
-      submit().click();
+      enviarYConfirmar();
       fixture.detectChanges();
 
       expect(assign).toHaveBeenCalledOnceWith(15, {
@@ -681,7 +691,7 @@ describe('PeerAssignmentFormPage (F03 D3 a D7)', () => {
       expect(text(submit())).toBe('Asignando…');
       expect(submit().disabled).toBeTrue();
 
-      submit().click();
+      enviarYConfirmar();
       expect(assign).toHaveBeenCalledTimes(1);
     });
   });
@@ -732,7 +742,7 @@ describe('PeerAssignmentFormPage (F03 D3 a D7)', () => {
       expect(reason()).toBe('Elija el perfil de Carla Prueba.');
 
       toggleCarla();
-      submit().click();
+      enviarYConfirmar();
       expect(assign).toHaveBeenCalledOnceWith(15, {
         reviewType: 'PLENO',
         evaluators: [
@@ -789,7 +799,7 @@ describe('PeerAssignmentFormPage (F03 D3 a D7)', () => {
       it(`${name}: se muestra tal cual en role="alert" y el formulario se conserva`, () => {
         setup({ assign: throwError(() => error) });
         fillValidExpedited();
-        submit().click();
+        enviarYConfirmar();
         fixture.detectChanges();
 
         expect(text(root().querySelector('[role="alert"]'))).toBe(shown);
@@ -802,12 +812,54 @@ describe('PeerAssignmentFormPage (F03 D3 a D7)', () => {
     it('el error desaparece al cambiar el tipo de revisión (§5)', () => {
       setup({ assign: throwError(() => httpError(409, 'Conflicto de prueba.')) });
       fillValidExpedited();
-      submit().click();
+      enviarYConfirmar();
       fixture.detectChanges();
       expect(root().querySelector('[role="alert"]')).not.toBeNull();
 
       chooseType('PLENO');
       expect(root().querySelector('[role="alert"]')).toBeNull();
+    });
+  });
+
+  describe('confirmación de la asignación (F00 T14d, spec-ui §11 D17 fila 7)', () => {
+    it('«Asignar evaluadores» abre la confirmación «envio» con código, tipo y evaluadores, sin llamar al backend', () => {
+      setup();
+      fillValidExpedited();
+
+      submit().click();
+
+      expect(TestBed.inject(ConfirmationService).current()).toEqual(
+        jasmine.objectContaining({
+          kind: 'envio',
+          heading: 'Asignar evaluadores',
+          consequence:
+            'Cada evaluador recibirá su oficio por correo en este momento. Para cambiar a un evaluador después hará falta una reasignación con motivo.',
+          confirmLabel: 'Asignar y notificar',
+          summary: [
+            { label: 'Código', value: jasmine.anything() },
+            { label: 'Tipo de revisión', value: 'Expedita' },
+            {
+              label: 'Evaluadores',
+              value: ['Andrés Prueba — Metodológico', 'Beatriz Prueba — Sociedad Civil'],
+            },
+          ],
+        }),
+      );
+      expect(assign).not.toHaveBeenCalled();
+      TestBed.inject(ConfirmationService).cancel();
+    });
+
+    it('Cancelar no asigna y deja el formulario como estaba', () => {
+      setup();
+      fillValidExpedited();
+
+      submit().click();
+      TestBed.inject(ConfirmationService).cancel();
+      fixture.detectChanges();
+
+      expect(assign).not.toHaveBeenCalled();
+      expect(text(submit())).toBe('Asignar evaluadores');
+      expect(submit().disabled).toBeFalse();
     });
   });
 
@@ -822,7 +874,7 @@ describe('PeerAssignmentFormPage (F03 D3 a D7)', () => {
         } as AssignEvaluatorsResponse),
       });
       fillValidExpedited();
-      submit().click();
+      enviarYConfirmar();
       fixture.detectChanges();
 
       const box = root().querySelector('[role="status"]') as HTMLElement;
@@ -849,7 +901,7 @@ describe('PeerAssignmentFormPage (F03 D3 a D7)', () => {
         } as AssignEvaluatorsResponse),
       });
       fillValidExpedited();
-      submit().click();
+      enviarYConfirmar();
       fixture.detectChanges();
 
       const item = text(root().querySelector('[role="status"] li'));

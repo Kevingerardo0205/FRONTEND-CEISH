@@ -23,6 +23,14 @@ import {
   EmitResolutionEvent,
 } from '../../components/resolution-form/resolution-form.component';
 import { ConflictDialogComponent } from '@shared/components/conflict-dialog/conflict-dialog.component';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
+
+/** Las mismas etiquetas que el selector de `ResolutionFormComponent`. */
+const RESOLUTION_TYPE_LABELS: Readonly<Record<number, string>> = {
+  1: 'Aprobación Definitiva',
+  2: 'Aprobado con Observaciones',
+  3: 'Rechazado / No Aprobado',
+};
 
 @Component({
   selector: 'app-resolution-generator',
@@ -555,6 +563,7 @@ export class ResolutionGeneratorPage implements OnInit {
   private router = inject(Router);
   private authFacade = inject(AuthFacade);
   private resolucionContexto = inject(IResolucionContextoPort);
+  private confirmation = inject(ConfirmationService);
 
   /** Solo quien tiene RESOLUCION_CREAR (Secretaría) puede emitir; el resto ve la lista en solo lectura. */
   readonly canCreateResolution = computed(() => this.authFacade.hasPermission('RESOLUCION_CREAR'));
@@ -712,20 +721,36 @@ export class ResolutionGeneratorPage implements OnInit {
   onGenerate(event: EmitResolutionEvent) {
     const protocol = this.selectedProtocol();
     if (protocol) {
-      this.isSubmitting.set(true);
       const formValue = event.formValue;
 
-      this.generateResolution
-        .execute({
-          protocolId: Number(protocol.id),
-          resolutionTypeId: Number(formValue.resolutionTypeId),
-          validityYears: Number(formValue.validityYears),
-          followUpPeriodDays: Number(formValue.followUpPeriodDays),
-          observations: formValue.observations,
-          majorObservations: formValue.majorObservations,
-          minorObservations: formValue.minorObservations,
-          correctionProcedure: formValue.correctionProcedure,
-          file: event.file ?? undefined,
+      // F00 T14d (spec-ui §11 D17 fila 11): la resolución se genera y se envía al confirmar.
+      this.confirmation
+        .confirm({
+          kind: 'envio',
+          heading: 'Generar y enviar la resolución',
+          consequence: 'Se generará la resolución oficial y se enviará. El envío no se puede retirar.',
+          summary: [
+            { label: 'Código', value: protocol.code },
+            {
+              label: 'Tipo de resolución',
+              value: RESOLUTION_TYPE_LABELS[Number(formValue.resolutionTypeId)],
+            },
+          ],
+          confirmLabel: 'Generar y enviar',
+          action: () => {
+            this.isSubmitting.set(true);
+            return this.generateResolution.execute({
+              protocolId: Number(protocol.id),
+              resolutionTypeId: Number(formValue.resolutionTypeId),
+              validityYears: Number(formValue.validityYears),
+              followUpPeriodDays: Number(formValue.followUpPeriodDays),
+              observations: formValue.observations,
+              majorObservations: formValue.majorObservations,
+              minorObservations: formValue.minorObservations,
+              correctionProcedure: formValue.correctionProcedure,
+              file: event.file ?? undefined,
+            });
+          },
         })
         .subscribe({
           next: () => {

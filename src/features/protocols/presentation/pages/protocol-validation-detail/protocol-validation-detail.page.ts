@@ -1239,9 +1239,27 @@ export class ProtocolValidationDetailPage implements OnInit {
       return;
     }
 
-    this.isProcessing = true;
-
-    this.finalizeValidation.execute(this.protocolId).subscribe({
+    // F00 T14d (spec-ui §11 D17 fila 6): el código CEISH se genera al confirmar.
+    this.confirmation
+      .confirm({
+        kind: 'decision',
+        heading: 'Finalizar la revisión de documentos',
+        consequence:
+          'Se generará el código CEISH del protocolo y la recepción quedará cerrada.',
+        summary: [
+          { label: 'Título', value: this.header()?.title },
+          {
+            label: 'Documentos aprobados',
+            value: `${this.validatedCount()} de ${this.checklistLength()}`,
+          },
+        ],
+        confirmLabel: 'Finalizar revisión',
+        action: () => {
+          this.isProcessing = true;
+          return this.finalizeValidation.execute(this.protocolId);
+        },
+      })
+      .subscribe({
       next: (res) => {
         this.isProcessing = false;
         this.reloadAfterFinalize();
