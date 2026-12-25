@@ -42,7 +42,7 @@ Rama de EP1: `feat/f00-ep1-encabezado-protocolo` (desde `dev` `2b9b451`). Spec: 
 | EP5 | presentation | Subsanación (detalle) | `evaluations/presentation/pages/subsanacion/*` | Sin `'Protocolo de Investigación'` | Por hacer |
 | EP6 | presentation | Evaluador: `evaluation-form` y `peer-risk-assessment` (se retira la barra fija de 5 pasos, `peer-risk-assessment.page.ts:90-130`) | `evaluations/presentation/pages/{evaluation-form,peer-risk-assessment}/*` | La etapa sale de la regla común | Por hacer |
 | EP7 | presentation | Reasignación de evaluadores | `evaluations/presentation/pages/reassignment/*` | Encabezado común | Por hacer |
-| EP8 | presentation | Seguimiento y Renovación: hoy no cargan el protocolo; necesitan su `:id` y sus datos | `follow-up/*`, `renewals/*`, `investigador/.../renovaciones/*` | Encabezado común con datos reales | Por hacer |
+| EP8 | presentation | Seguimiento y Renovación: hoy no cargan el protocolo; necesitan su `:id` y sus datos | `follow-up/*`, ~~`renewals/*`, `investigador/.../renovaciones/*`~~ (retiradas en F07-T01, 24/12/2026: Renovación es la etapa `workspace/:id/renewal`, dentro del espacio y con su encabezado) | Encabezado común con datos reales | Por hacer (Renovación: F07-T01) |
 | EP-T | shared | Componente de pestañas por enlaces para las pestañas propias de cada pantalla de un protocolo: `<nav aria-label="Pestañas del protocolo">` con enlaces y `aria-current="page"` en la activa (`Tabs` es un `tablist` de botones y no sirve para rutas) | `src/shared/ui/` (nuevo) | Lo usa el espacio en lugar de su `tab-strip` | Por hacer |
 
 **Resultados de EP1 (17/11/2026):**

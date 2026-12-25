@@ -2,6 +2,8 @@
 
 **Versión:** 0.1 · **Fecha:** 22/11/2026 · **Estado:** pendiente de aprobación
 
+> **Actualización F07-T01 (24/12/2026, decisión de la usuaria; `specs/F07-renovacion/spec-ui.md` D2 a D5 y D12):** la etapa RENOVACION deja de ser «no disponible». Se abre cuando la etapa actual es SEGUIMIENTO (o posterior) y tiene su página (`RenewalStagePage`). Cambian EP2c-RF-11, §3.4, §3.6, §3.8 y el criterio 26; el texto anterior queda tachado.
+
 ## 1. Alcance
 
 EP2c evoluciona el espacio de trabajo del protocolo CEISH-ESPOCH para convertirlo en un expediente integral, navegable y trazable.
@@ -129,7 +131,7 @@ Sin un origen compatible, se mostrará un estado de información no disponible o
 
 El apartado debe consultar solicitudes, versiones, documentos, estados, antecedentes, fechas y responsables cuando exista información real.
 
-La funcionalidad separada de renovaciones no constituye por sí sola una consulta histórica por protocolo. No se inventarán solicitudes ni estados.
+~~La funcionalidad separada de renovaciones no constituye por sí sola una consulta histórica por protocolo.~~ (F07-T01, 24/12/2026) La fuente es `GET /api/follow-up/protocols/:id/renewal-request` (spec-003 v1.7.58, decisión 147): la solicitud en trámite o la última, con su estado, fechas, convocatoria, motivo del pleno y prórrogas. Las pantallas separadas (`investigador/renovacion/:id` y `dashboard/renewals/request`) se retiran. No se inventarán solicitudes ni estados.
 
 Si no existe información para el protocolo, se mostrará un estado vacío contextualizado que indique que la etapa aún no registra actividad.
 
@@ -175,9 +177,9 @@ Regla de derivación, en el orden de las seis etapas:
 |---|---|---|---|
 | Protocolo en curso | `COMPLETADA` | `EN_CURSO` | `PENDIENTE` |
 | Protocolo `RECHAZADO` (estado 18) o `ARCHIVADO_VENCIMIENTO` (estado 12) | `COMPLETADA` | `CERRADA` (etapa donde se detuvo) | `NO_APLICA` |
-| `SEGUIMIENTO` y `RENOVACION` mientras no existan | `no disponible` | `no disponible` | `no disponible` |
+| ~~`SEGUIMIENTO` y `RENOVACION` mientras no existan~~ | ~~`no disponible`~~ | ~~`no disponible`~~ | ~~`no disponible`~~ |
 
-Precedencia: primero la fila de protocolo cerrado (RECHAZADO o ARCHIVADO_VENCIMIENTO); si no aplica, `SEGUIMIENTO` y `RENOVACION` quedan siempre `no disponible` y las cuatro primeras etapas siguen la primera fila. `NO_APLICA` y `CERRADA` son valores nuevos de `WorkspaceStageStatus`; `no disponible` es el estado `unavailable` de `WorkspaceStageState`.
+~~Precedencia: primero la fila de protocolo cerrado (RECHAZADO o ARCHIVADO_VENCIMIENTO); si no aplica, `SEGUIMIENTO` y `RENOVACION` quedan siempre `no disponible` y las cuatro primeras etapas siguen la primera fila.~~ Precedencia (F06 quitó SEGUIMIENTO de la tercera fila el 14/12/2026, `8cc6dbf`; F07-T01 quitó RENOVACION el 24/12/2026): primero la fila de protocolo cerrado; si no aplica, las seis etapas siguen la primera fila. La tercera fila ya no aplica a ninguna etapa. `NO_APLICA` y `CERRADA` son valores nuevos de `WorkspaceStageStatus`; `no disponible` es el estado `unavailable` de `WorkspaceStageState`.
 
 ### 3.6. Pestañas por etapa y formulario en el espacio (decisión de la usuaria, 24/11/2026)
 
@@ -188,7 +190,7 @@ Las pestañas inferiores del workspace dependen de la etapa seleccionada en la b
 | RECEPCIÓN | Resumen y Validación Técnica (con sus roles de EP2: la PRESIDENTE en solo lectura). |
 | ASIGNACIÓN | Solo Asignación: el formulario de asignación para la PRESIDENTE mientras no haya asignación activa (protocolo en COMPLETO); el historial en los demás casos y para los demás roles. |
 | SEGUIMIENTO | Su pestaña cuando existe (protocolo aprobado); mientras tanto, ninguna. |
-| EVALUACIÓN, RESOLUCIÓN y RENOVACIÓN | Ninguna todavía; la página muestra el estado «no disponible» de EP2c. |
+| EVALUACIÓN, RESOLUCIÓN y RENOVACIÓN | Ninguna. ~~La página muestra el estado «no disponible» de EP2c.~~ EVALUACIÓN muestra el estado «no disponible»; RESOLUCIÓN y RENOVACIÓN (F07-T01) tienen su propia página, sin pestañas. |
 
 - Al abrir el espacio (entrada por defecto en Resumen), la etapa seleccionada es la etapa actual del protocolo: si no es RECEPCIÓN, el espacio pasa a la primera pestaña de esa etapa sin añadir una entrada al historial.
 - Resumen y Validación Técnica pertenecen a RECEPCIÓN: abrirlas selecciona RECEPCIÓN. Sin etapa seleccionada, vale la etapa actual del backend; sin ninguna, se conservan todas las pestañas de siempre.
@@ -216,7 +218,7 @@ Criterios EARS: F11-35 a F11-40 (`spec-ui.md` §7c).
 
 ### 3.8. Etapas posteriores a la actual (decisión de la usuaria, 24/11/2026)
 
-Una etapa **posterior a la etapa actual** del protocolo (estado «pendiente»; también SEGUIMIENTO y RENOVACION cuando son posteriores a la actual) todavía no se puede abrir. La regla es única (`isStageNotReached`, dominio) y la usan la barra y el espacio. Sin etapa del backend no se bloquea nada.
+Una etapa **posterior a la etapa actual** del protocolo (estado «pendiente»~~; también SEGUIMIENTO y RENOVACION cuando son posteriores a la actual~~) todavía no se puede abrir. La regla es única (`isStageNotReached`, dominio) y la usan la barra y el espacio. Sin etapa del backend no se bloquea nada. **Excepción (F07-T01, 24/12/2026):** RENOVACION se puede abrir cuando la etapa actual es SEGUIMIENTO; el backend decide con sus `409` si la solicitud procede. Un protocolo `VENCIDO_SIN_RENOVACION` (sin etapa) con una solicitud viva llega a RENOVACION por una acción del encabezado (`specs/F07-renovacion/spec-ui.md` D5).
 
 - **Clic en la barra:** no navega. Muestra un aviso flotante con el servicio de avisos que ya usan los guards (`NotificationService`, tipo «info», se cierra solo): «El protocolo aún no está en la etapa {nombre}. Podrá verla cuando llegue a ella.».
 - **Barra:** esas etapas se anuncian con texto oculto «etapa pendiente, aún no disponible» y no tienen `aria-current` ni enlace (son un botón que solo muestra el aviso).
@@ -339,7 +341,7 @@ El historial debe distinguir entre una fuente que confirmó `Sin registros`, una
 
 24. Con RECEPCIÓN seleccionada, el workspace muestra solo Resumen y Validación Técnica (F11-28).
 25. Con ASIGNACIÓN seleccionada, muestra solo la pestaña Asignación: el formulario para la PRESIDENTE mientras no haya asignación, el historial después (F11-29).
-26. Con EVALUACIÓN, RESOLUCIÓN o RENOVACIÓN seleccionadas no hay pestañas y la página muestra «no disponible»; SEGUIMIENTO muestra su pestaña cuando existe (F11-30).
+26. Con EVALUACIÓN, RESOLUCIÓN o RENOVACIÓN seleccionadas no hay pestañas ~~y la página muestra «no disponible»~~; EVALUACIÓN muestra «no disponible», RESOLUCIÓN y RENOVACIÓN (F07-T01) su página; SEGUIMIENTO muestra su pestaña cuando existe (F11-30).
 27. Al abrir el espacio, la etapa seleccionada es la etapa actual del protocolo (F11-31).
 28. Dentro del espacio, el formulario no ofrece «Revisar documentación» ni «Volver a la lista» (F11-32).
 29. Antes de elegir el tipo de revisión no se ve el botón «Asignar evaluadores» ni su motivo (F11-33).
