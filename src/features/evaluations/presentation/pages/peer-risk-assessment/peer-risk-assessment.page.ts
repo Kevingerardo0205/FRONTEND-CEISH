@@ -20,6 +20,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ProtocolCodePipe } from '@shared/pipes/protocol-code.pipe';
 import { FileUploaderComponent } from '@shared/components/file-uploader/file-uploader.component';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import { LoadPendingPeerAssignmentsUseCase } from '../../../application/load-pending-peer-assignments.use-case';
 import { SubmitPeerRiskAssessmentUseCase } from '../../../application/submit-peer-risk-assessment.use-case';
 import { LoadRiskLevelsUseCase } from '../../../../protocols/application/use-cases/load-risk-levels.use-case';
@@ -628,6 +629,7 @@ export class PeerRiskAssessmentPage implements OnInit {
   private getDocHistoryUC = inject(GetProtocolDocumentHistoryUseCase);
   private destroyRef = inject(DestroyRef);
   private s3StorageService = inject(S3StorageService);
+  private confirmation = inject(ConfirmationService);
 
   assignmentId = '';
   assignment = signal<PeerAssignmentEntity | null>(null);
@@ -752,32 +754,33 @@ export class PeerRiskAssessmentPage implements OnInit {
   onSubmit() {
     if (this.assessmentForm.invalid || this.selectedFiles().length === 0) return;
 
-    this.isSubmitting.set(true);
     const file = this.selectedFiles()[0];
     const sanitizedName = sanitizeFilename(file.name);
     const protocolId = this.assignment()?.protocolId || this.assignment()?.protocol?.id;
     const key = `protocols/${protocolId}/docEvaluacion/${sanitizedName}`;
+    const nivel = this.riskLevels.find(
+      (r) => r.id === Number(this.assessmentForm.value.riskLevelId),
+    )?.name;
 
-    this.s3StorageService
-      .getUploadUrl(key, file.type || 'application/pdf')
-      .pipe(
-        switchMap((urlRes) =>
-          this.s3StorageService.uploadFileToS3(urlRes.uploadUrl, file).pipe(
-            filter((uploadRes) => uploadRes.success),
-            map(() => urlRes.key),
-          ),
-        ),
-        switchMap((filePath) => {
-          const payload = {
-            riskLevelId: Number(this.assessmentForm.value.riskLevelId),
-            observations: this.assessmentForm.value.observations,
-            reportPath: filePath,
-          };
-
-          return this.submitPeerRiskUC.execute(this.assignmentId, payload);
-        }),
-        takeUntilDestroyed(this.destroyRef),
-      )
+    // F00 T14d (spec-ui §11 D17 fila 13).
+    this.confirmation
+      .confirm({
+        kind: 'decision',
+        heading: 'Enviar la propuesta de riesgo',
+        consequence:
+          'Su propuesta queda registrada en la bitácora del protocolo y cuenta para fijar el nivel de riesgo. No podrá cambiarla.',
+        summary: [
+          { label: 'Código', value: this.assignment()?.protocol?.ceishCode },
+          { label: 'Nivel propuesto', value: nivel },
+          { label: 'Archivo', value: file.name },
+        ],
+        confirmLabel: 'Enviar propuesta',
+        action: () => {
+          this.isSubmitting.set(true);
+          return this.uploadAndSubmit(key, file);
+        },
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.snack.open('✅ Evaluación de riesgo enviada con éxito.', 'Cerrar', {
@@ -797,5 +800,28 @@ export class PeerRiskAssessmentPage implements OnInit {
           this.isSubmitting.set(false);
         },
       });
+  }
+
+  /** Sube el informe y envía la propuesta (la acción de la confirmación). */
+  private uploadAndSubmit(key: string, file: File) {
+    return this.s3StorageService
+      .getUploadUrl(key, file.type || 'application/pdf')
+      .pipe(
+        switchMap((urlRes) =>
+          this.s3StorageService.uploadFileToS3(urlRes.uploadUrl, file).pipe(
+            filter((uploadRes) => uploadRes.success),
+            map(() => urlRes.key),
+          ),
+        ),
+        switchMap((filePath) => {
+          const payload = {
+            riskLevelId: Number(this.assessmentForm.value.riskLevelId),
+            observations: this.assessmentForm.value.observations,
+            reportPath: filePath,
+          };
+
+          return this.submitPeerRiskUC.execute(this.assignmentId, payload);
+        }),
+      );
   }
 }

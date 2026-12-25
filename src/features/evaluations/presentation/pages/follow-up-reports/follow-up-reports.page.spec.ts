@@ -9,6 +9,7 @@ import { EntregarRevisionInformeUseCase } from '../../../application/entregar-re
 import { DescargarArchivoInformeUseCase } from '../../../application/descargar-archivo-informe.use-case';
 import { ASIGNACION_ENTREGADA, ASIGNACION_PENDIENTE } from '../../../testing/asignacion-informe.fixtures';
 import { FollowUpReportsPage } from './follow-up-reports.page';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 
 describe('FollowUpReportsPage (F12)', () => {
   let fixture: ComponentFixture<FollowUpReportsPage>;
@@ -70,8 +71,10 @@ describe('FollowUpReportsPage (F12)', () => {
     ta.dispatchEvent(new Event('input'));
   }
 
+  /** Envía el formulario y, si se abrió la confirmación, confirma (F00 T14d, spec-ui §11 D17 fila 14). */
   function enviar(card: HTMLElement): void {
     (card.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    TestBed.inject(ConfirmationService).accept();
     fixture.detectChanges();
   }
 
@@ -258,5 +261,62 @@ describe('FollowUpReportsPage (F12)', () => {
     const boton = tarjeta(11).querySelector('button[type="submit"]') as HTMLButtonElement;
     expect(boton.disabled).toBeFalse();
     expect(port.listarAsignaciones).toHaveBeenCalledTimes(1);
+  });
+  describe('confirmación de la entrega (F00 T14d, spec-ui §11 D17 fila 14)', () => {
+    function pulsarEntregar(card: HTMLElement): void {
+      (card.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+    }
+
+    it('Entregar revisión abre la confirmación «envio» con código, informe y archivo, sin peticiones', () => {
+      configurar(() => of([ASIGNACION_PENDIENTE]));
+      const card = tarjeta(11);
+      elegirRecomendacion(card, 'APROBADO');
+      elegirArchivo(card, pdf());
+
+      pulsarEntregar(card);
+
+      expect(TestBed.inject(ConfirmationService).current()).toEqual(
+        jasmine.objectContaining({
+          kind: 'envio',
+          heading: 'Entregar la revisión del informe',
+          consequence:
+            'La Secretaría recibirá su revisión (Anexo 19). Después de entregarla no podrá reemplazarla.',
+          confirmLabel: 'Entregar revisión',
+          summary: [
+            { label: 'Código', value: ASIGNACION_PENDIENTE.codigoCeish },
+            { label: 'Informe', value: jasmine.stringContaining(`n.º ${ASIGNACION_PENDIENTE.numeroSecuencia}`) },
+            { label: 'Archivo', value: 'anexo19.pdf' },
+          ],
+        }),
+      );
+      expect(port.solicitarSubida).not.toHaveBeenCalled();
+    });
+
+    it('Cancelar no entrega y deja el formulario como estaba', () => {
+      configurar(() => of([ASIGNACION_PENDIENTE]));
+      const card = tarjeta(11);
+      elegirRecomendacion(card, 'APROBADO');
+      elegirArchivo(card, pdf());
+
+      pulsarEntregar(card);
+      TestBed.inject(ConfirmationService).cancel();
+      fixture.detectChanges();
+
+      expect(port.solicitarSubida).not.toHaveBeenCalled();
+      expect(fixture.componentInstance.form(11).entregando).toBeFalse();
+      expect(fixture.componentInstance.form(11).archivo?.name).toBe('anexo19.pdf');
+    });
+
+    it('una revisión incompleta muestra el error sin abrir la confirmación', () => {
+      configurar(() => of([ASIGNACION_PENDIENTE]));
+      const card = tarjeta(11);
+      elegirArchivo(card, pdf());
+
+      pulsarEntregar(card);
+
+      expect(TestBed.inject(ConfirmationService).current()).toBeNull();
+      expect(tarjeta(11).querySelector('[role="alert"]')?.textContent).toContain('Elija una recomendación.');
+    });
   });
 });

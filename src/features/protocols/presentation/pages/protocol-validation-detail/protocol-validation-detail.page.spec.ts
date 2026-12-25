@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -25,6 +25,7 @@ import { S3StorageService } from '@infrastructure/services/s3-storage.service';
 import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { ActiveRoleFacade } from '@features/shell/application/active-role.facade';
 import { ProtocoloService } from '@features/investigador/application/services/protocolo.service';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 
 /**
  * F10 S-1e (D17 (4), EARS 45): la pestaña Validación del espacio elige la vista con el rol activo
@@ -719,5 +720,109 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
 
       expect(el.querySelector(AVISO)).toBeNull();
     });
+  });
+});
+
+/** F00 T14d (spec-ui §11 D17 fila 2): reenviar la subsanación pasa por la confirmación. */
+describe('ProtocolValidationDetailPage - confirmación de la subsanación (F00 T14d)', () => {
+  const DETAIL: ValidationDetailResponse = {
+    header: {
+      id: 5,
+      ceishCode: 'ZZ_TEST-CEISH-001',
+      title: 'ZZ_TEST estudio de prueba',
+      submissionDate: '2026-11-10',
+      investigator: 'Usuario Prueba',
+      studyType: 'INVESTIGACION',
+    },
+    checklist: [
+      {
+        id: 1,
+        code: 'DOC_1',
+        name: 'Documento de prueba',
+        status: 'RECHAZADO',
+        observations: 'Falta la firma',
+        attachedDocument: null,
+      },
+    ],
+    globalStatus: {
+      isComplete: false,
+      status: 'REQUIERE_SUBSANACION_DOC',
+      hasMissingItems: true,
+      missingItemsList: 'Documento de prueba',
+      submissionDeadline: null,
+    },
+  };
+  let finalizar: jasmine.Spy;
+
+  async function render(): Promise<{ page: ProtocolValidationDetailPage; navigate: jasmine.Spy }> {
+    finalizar = jasmine.createSpy('finalizarProtocolo').and.returnValue(of({}));
+    await TestBed.configureTestingModule({
+      imports: [ProtocolValidationDetailPage, NoopAnimationsModule],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { params: { id: '5' } }, parent: null } },
+        {
+          provide: LoadValidationDetailUseCase,
+          useValue: { execute: jasmine.createSpy('execute').and.returnValue(of(DETAIL)) },
+        },
+        { provide: ValidateChecklistItemUseCase, useValue: {} },
+        { provide: FinalizeDocumentaryValidationUseCase, useValue: {} },
+        { provide: DownloadProtocolDocumentUseCase, useValue: {} },
+        { provide: S3StorageService, useValue: {} },
+        { provide: ProtocoloService, useValue: { finalizarProtocolo: finalizar } },
+        {
+          provide: ProtocolWorkspaceService,
+          useValue: { protocol: signal({ id: '5', status: 'REQUIERE_SUBSANACION_DOC' }) },
+        },
+        { provide: ActiveRoleFacade, useValue: { activeRole: signal<RoleCode | null>('INVESTIGADOR') } },
+      ],
+    }).compileComponents();
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    const fixture = TestBed.createComponent(ProtocolValidationDetailPage);
+    fixture.detectChanges();
+    return { page: fixture.componentInstance, navigate };
+  }
+
+  it('Enviar subsanación abre la confirmación «envio» con código y título, sin llamar al backend', async () => {
+    const { page } = await render();
+
+    page.onSubmitSubsanacion();
+
+    expect(TestBed.inject(ConfirmationService).current()).toEqual(
+      jasmine.objectContaining({
+        kind: 'envio',
+        heading: 'Reenviar la subsanación',
+        consequence:
+          'La Secretaría recibirá los documentos corregidos. Después del envío no podrá cambiarlos.',
+        confirmLabel: 'Reenviar',
+        summary: [
+          { label: 'Código', value: 'ZZ_TEST-CEISH-001' },
+          { label: 'Título', value: 'ZZ_TEST estudio de prueba' },
+        ],
+      }),
+    );
+    expect(finalizar).not.toHaveBeenCalled();
+    expect(page.isProcessing).toBeFalse();
+  });
+
+  it('Cancelar no envía', async () => {
+    const { page, navigate } = await render();
+
+    page.onSubmitSubsanacion();
+    TestBed.inject(ConfirmationService).cancel();
+
+    expect(finalizar).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('Reenviar llama una vez al backend y vuelve a Mis protocolos', async () => {
+    const { page, navigate } = await render();
+
+    page.onSubmitSubsanacion();
+    TestBed.inject(ConfirmationService).accept();
+
+    expect(finalizar).toHaveBeenCalledOnceWith(5);
+    expect(navigate).toHaveBeenCalledWith(['/dashboard/investigador/mis-protocolos']);
+    expect(page.isProcessing).toBeFalse();
   });
 });

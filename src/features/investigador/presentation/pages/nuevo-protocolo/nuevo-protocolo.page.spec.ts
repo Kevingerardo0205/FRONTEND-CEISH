@@ -9,6 +9,12 @@ import { FocusMonitor } from '@angular/cdk/a11y';
 import { BehaviorSubject, defer, EMPTY, NEVER, Observable, of, Subject, throwError } from 'rxjs';
 
 import { NuevoProtocoloPage } from './nuevo-protocolo.page';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
+
+/** F00 T14d (spec-ui §11 D17 fila 1): el envío pasa por la confirmación; se confirma con el servicio real. */
+function confirmarEnvio(): void {
+  TestBed.inject(ConfirmationService).accept();
+}
 import { ProtocoloService } from '../../../application/services/protocolo.service';
 import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { IDocumentRepositoryPort } from '@domain/ports/IDocumentRepositoryPort';
@@ -288,6 +294,7 @@ describe('NuevoProtocoloPage — envío a la Secretaría (F09-2, F09-3)', () => 
     const page = paginaListaParaEnviar();
 
     page.onEnviarFinal();
+    confirmarEnvio();
 
     expect(finalizarSpy).toHaveBeenCalledOnceWith(7);
     expect(page.enviado).toBeTrue();
@@ -302,6 +309,7 @@ describe('NuevoProtocoloPage — envío a la Secretaría (F09-2, F09-3)', () => 
     const page = paginaListaParaEnviar();
 
     page.onEnviarFinal();
+    confirmarEnvio();
 
     expect(page.errorEnvio).toBe(MENSAJE_ESTADO);
     expect(snackSpy).not.toHaveBeenCalled();
@@ -315,10 +323,51 @@ describe('NuevoProtocoloPage — envío a la Secretaría (F09-2, F09-3)', () => 
     const page = paginaListaParaEnviar();
 
     page.onEnviarFinal();
+    confirmarEnvio();
 
     expect(page.errorEnvio).toBe('No se pudo enviar el protocolo a la Secretaría.');
     expect(navigateSpy).not.toHaveBeenCalled();
     expect(page.enviando).toBeFalse();
+  });
+
+  describe('confirmación del envío (F00 T14d, spec-ui §11 D17 fila 1)', () => {
+    it('Enviar abre la confirmación «envio» con título, consecuencia y resumen, sin llamar al backend', () => {
+      finalizarSpy.and.returnValue(of({}));
+      const page = paginaListaParaEnviar();
+      page.generalForm.controls.titulo.setValue('ZZ_TEST título del protocolo de prueba');
+
+      page.onEnviarFinal();
+
+      expect(TestBed.inject(ConfirmationService).current()).toEqual(
+        jasmine.objectContaining({
+          kind: 'envio',
+          heading: 'Enviar el protocolo a la Secretaría',
+          consequence:
+            'La Secretaría recibirá el protocolo para revisar los documentos. Después del envío no podrá editarlo.',
+          confirmLabel: 'Enviar protocolo',
+          summary: [
+            { label: 'Título', value: 'ZZ_TEST título del protocolo de prueba' },
+            { label: 'Documentos cargados', value: '1' },
+          ],
+          busy: false,
+        }),
+      );
+      expect(finalizarSpy).not.toHaveBeenCalled();
+      expect(page.enviando).toBeFalse();
+    });
+
+    it('Cancelar no envía y deja el paso 3 como estaba', () => {
+      finalizarSpy.and.returnValue(of({}));
+      const page = paginaListaParaEnviar();
+
+      page.onEnviarFinal();
+      TestBed.inject(ConfirmationService).cancel();
+
+      expect(finalizarSpy).not.toHaveBeenCalled();
+      expect(page.enviando).toBeFalse();
+      expect(page.enviado).toBeFalse();
+      expect(TestBed.inject(ConfirmationService).current()).toBeNull();
+    });
   });
 });
 
@@ -1817,6 +1866,7 @@ describe('NuevoProtocoloPage — paso 2 Documentos (F09-10, F09-11, F09-12; D16,
     botonEnviar(el).click();
     fixture.detectChanges();
     (el.querySelector('button.submit-btn') as HTMLButtonElement).click();
+    confirmarEnvio();
 
     expect(finalizarSpy).toHaveBeenCalledOnceWith(5);
   });
@@ -2071,6 +2121,7 @@ describe('NuevoProtocoloPage — paso 2 Documentos (F09-10, F09-11, F09-12; D16,
       expect(texto(region)).toBe('');
 
       botonEnvio(el).click();
+      confirmarEnvio();
       fixture.detectChanges();
 
       expect(tarjetaEnvio(el).querySelector('[role="status"]')).toBe(region);
@@ -2091,6 +2142,7 @@ describe('NuevoProtocoloPage — paso 2 Documentos (F09-10, F09-11, F09-12; D16,
       const { fixture, el } = await irAlPaso3();
 
       botonEnvio(el).click();
+      confirmarEnvio();
       fixture.detectChanges();
 
       const alerta = tarjetaEnvio(el).querySelector('[role="alert"]');
@@ -2114,6 +2166,7 @@ describe('NuevoProtocoloPage — paso 2 Documentos (F09-10, F09-11, F09-12; D16,
       const { fixture, el } = await irAlPaso3();
 
       botonEnvio(el).click();
+      confirmarEnvio();
       fixture.detectChanges();
 
       expect(texto(botonEnvio(el))).toBe('Enviando…');
