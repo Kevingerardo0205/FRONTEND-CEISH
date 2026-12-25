@@ -66,10 +66,6 @@ export const DASHBOARD_ROUTES: Routes = [
     redirectTo: '/dashboard/home',
   },
   {
-    path: 'renewals',
-    loadChildren: () => import('@features/renewals/routes').then((m) => m.RENEWAL_ROUTES),
-  },
-  {
     path: 'reports',
     loadChildren: () => import('@features/reports/routes').then((m) => m.REPORTS_ROUTES),
   },

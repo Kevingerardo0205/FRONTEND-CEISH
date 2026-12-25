@@ -62,15 +62,6 @@ export const INVESTIGADOR_ROUTES: Routes = [
         data: { roles: ['INVESTIGADOR', 'SECRETARIA'] },
       },
       {
-        path: 'renovacion/:id',
-        loadComponent: () =>
-          import('./presentation/pages/renovaciones/renovaciones.page').then(
-            (m) => m.RenovacionesPage,
-          ),
-        canActivate: [RoleGuard],
-        data: { roles: ['INVESTIGADOR', 'SECRETARIA'] },
-      },
-      {
         path: '',
         redirectTo: 'mis-protocolos',
         pathMatch: 'full',

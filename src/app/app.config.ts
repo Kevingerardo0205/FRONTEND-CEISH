@@ -27,6 +27,8 @@ import { IResolutionRepositoryPort } from '@domain/ports/IResolutionRepositoryPo
 import { ResolutionApiAdapter } from '@infrastructure/adapters/resolution-api.adapter';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import { ResolucionContextoAdapter } from '@infrastructure/adapters/resolucion-contexto.adapter';
+import { IRenewalRequestPort } from '@domain/ports/IRenewalRequestPort';
+import { RenewalRequestApiAdapter } from '@infrastructure/adapters/renewal-request-api.adapter';
 import { ISecurityRepositoryPort } from '@domain/ports/ISecurityRepositoryPort';
 import { SecurityApiAdapter } from '@infrastructure/adapters/security-api.adapter';
 import { IAiAssistantRepositoryPort } from '@domain/ports/IAiAssistantRepositoryPort';
@@ -68,6 +70,8 @@ export const appConfig: ApplicationConfig = {
     { provide: IDocumentRepositoryPort, useClass: DocumentApiAdapter },
     { provide: IResolutionRepositoryPort, useClass: ResolutionApiAdapter },
     { provide: IResolucionContextoPort, useClass: ResolucionContextoAdapter },
+    // F07-T01 (spec-ui D6): lo usan el espacio del protocolo y la etapa Renovación.
+    { provide: IRenewalRequestPort, useClass: RenewalRequestApiAdapter },
     { provide: ISecurityRepositoryPort, useClass: SecurityApiAdapter },
     { provide: IAiAssistantRepositoryPort, useClass: AiAssistantApiAdapter },
     { provide: IAiAssistantAdminRepositoryPort, useClass: AiAssistantAdminApiAdapter },

@@ -78,7 +78,6 @@ describe('Route role codes (T13a)', () => {
       'investigador|protocolo/:id/editar': ['INVESTIGADOR', 'SECRETARIA'],
       'investigador|protocolo-legacy/:id': ['INVESTIGADOR', 'SECRETARIA'],
       'investigador|evento-adverso/:id': ['INVESTIGADOR', 'SECRETARIA'],
-      'investigador|renovacion/:id': ['INVESTIGADOR', 'SECRETARIA'],
       'protocols|list': ['SECRETARIA'],
       'protocols|validation/list': ['SECRETARIA'],
       'protocols|reception/new': ['SECRETARIA'],

@@ -27,6 +27,13 @@ import { IEvaluationRepositoryPort } from '@domain/ports/IEvaluationRepositoryPo
 import { RoleHome } from '@infrastructure/guards/role-home.guard';
 import { TERMS_NOT_ACCEPTED_REASON } from '@domain/entities/peer-assignment-composition';
 import { ProtocolHeaderData, ProtocolHeaderPort } from '../../../domain/protocol-header';
+import { IRenewalRequestPort } from '@domain/ports/IRenewalRequestPort';
+import { SolicitudRenovacion } from '@domain/entities/renewal-request.entity';
+
+/** F07-T01 (D5): puerto de la solicitud de renovación; las pruebas de D5 cambian `obtener`. */
+const renewalPort: { obtener: (protocolId: string) => Observable<SolicitudRenovacion | null> } = {
+  obtener: () => of(null),
+};
 
 const PROTOCOL_TITLE = 'Estudio de prueba del investigador';
 
@@ -172,6 +179,7 @@ describe('ProtocolWorkspaceComponent - acciones contextuales', () => {
     await TestBed.configureTestingModule({
       imports: [ProtocolWorkspaceComponent],
       providers: [
+        { provide: IRenewalRequestPort, useValue: renewalPort },
         { provide: ProtocolWorkspaceService, useValue: workspace },
         {
           provide: AuthFacade,
@@ -693,6 +701,7 @@ describe('ProtocolWorkspaceComponent - sin pestaña Evaluación (F10 D11, S-1c)'
     await TestBed.configureTestingModule({
       imports: [ProtocolWorkspaceComponent],
       providers: [
+        { provide: IRenewalRequestPort, useValue: renewalPort },
         { provide: AuthFacade, useValue: { currentUser: () => ({ rol: activeRoleSignal(), roles: [] }) } },
         { provide: ActiveRoleFacade, useValue: { activeRole: activeRoleSignal } },
         {
@@ -739,6 +748,7 @@ describe('ProtocolWorkspaceComponent - template real', () => {
     await TestBed.configureTestingModule({
       imports: [ProtocolWorkspaceComponent],
       providers: [
+        { provide: IRenewalRequestPort, useValue: renewalPort },
         provideRouter([]),
         { provide: ProtocolWorkspaceService, useValue: workspace },
         {
@@ -801,7 +811,7 @@ describe('ProtocolWorkspaceComponent - template real', () => {
     expect(root.querySelectorAll('app-stage-bar li.step--current').length).toBe(1);
   });
 
-  it('ep2c §3.4: los estados de la barra se derivan de la etapa actual y SEGUIMIENTO y RENOVACION son no disponibles', () => {
+  it('ep2c §3.4: los estados de la barra se derivan de la etapa actual; con ASIGNACION actual, las posteriores (también RENOVACION, F07-T01) están pendientes y sin alcanzar', () => {
     const fixture = TestBed.createComponent(ProtocolWorkspaceComponent);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
@@ -1093,6 +1103,7 @@ describe('ProtocolWorkspaceComponent - carga y errores (F10 D14, S-1g)', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        { provide: IRenewalRequestPort, useValue: renewalPort },
         provideRouter([
           {
             path: 'workspace/:id',
@@ -1363,6 +1374,7 @@ describe('ProtocolWorkspaceComponent - apertura en la etapa actual y pestañas (
     });
     TestBed.configureTestingModule({
       providers: [
+        { provide: IRenewalRequestPort, useValue: renewalPort },
         provideRouter([
           {
             path: 'workspace/:id',
@@ -1373,6 +1385,9 @@ describe('ProtocolWorkspaceComponent - apertura en la etapa actual y pestañas (
               { path: 'assignment', component: TabPruebaComponent },
               { path: 'assignment-history', component: TabPruebaComponent },
               { path: 'evaluation', component: TabPruebaComponent },
+              // F07-T01: etapas Seguimiento y Renovación.
+              { path: 'follow-up', component: TabPruebaComponent },
+              { path: 'renewal', component: TabPruebaComponent },
             ],
           },
         ]),
@@ -1412,6 +1427,141 @@ describe('ProtocolWorkspaceComponent - apertura en la etapa actual y pestañas (
     });
     harness = await RouterTestingHarness.create();
     router = TestBed.inject(Router);
+  });
+
+  describe('F07-T01: etapa Renovación (spec-ui D3, D5)', () => {
+    const barItem = (code: string) =>
+      root().querySelector(`app-stage-bar li[data-stage="${code}"]`) as HTMLElement;
+    const VENCIDO: RealState = { reception: 'COMPLETO', statusId: 22 };
+    const renewalButton = () =>
+      Array.from(root().querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Ver solicitud de renovación'),
+      ) as HTMLButtonElement | undefined;
+    let obtener: jasmine.Spy<(id: string) => Observable<SolicitudRenovacion | null>>;
+    const original = renewalPort.obtener;
+
+    function viva(estado: SolicitudRenovacion['estado']): SolicitudRenovacion {
+      return {
+        id: 1,
+        protocoloId: 5,
+        versionId: 1,
+        estado,
+        fechaSolicitud: '2026-12-01T15:00:00.000Z',
+        fechaVencimientoAprobacion: '2026-12-20',
+        fechaVencimientoEfectiva: '2026-12-20',
+        archivoAnexo25Clave: 'protocols/5/renewal/x.pdf',
+        convocatoriaId: null,
+        numeroConvocatoria: null,
+        fechaReunion: null,
+        pronunciamientoMotivo: null,
+        fechaPronunciamiento: null,
+        prorrogas: [],
+      };
+    }
+
+    async function openWith(url: string, state: RealState): Promise<void> {
+      await harness.navigateByUrl(url);
+      const response = pending[pending.length - 1];
+      response.next({ ...createProtocol(state, true), id: '5', title: 'Estudio de prueba cinco' });
+      response.complete();
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    }
+
+    beforeEach(() => {
+      obtener = jasmine.createSpy('obtener').and.returnValue(of(null));
+      renewalPort.obtener = obtener;
+    });
+
+    afterEach(() => {
+      renewalPort.obtener = original;
+    });
+
+    it('con SEGUIMIENTO actual, «Renovación» es pendiente con enlace (F07-01)', async () => {
+      backendStage = 'SEGUIMIENTO';
+      await open('/workspace/5/follow-up', 'APROBADO');
+
+      const link = barItem('RENOVACION').querySelector('a');
+      expect(link?.getAttribute('href')).toBe('/dashboard/protocols/workspace/5/renewal');
+      expect(barItem('RENOVACION').querySelector('.visually-hidden')?.textContent?.trim()).toBe(', pendiente');
+    });
+
+    it('con SEGUIMIENTO actual, abrir /renewal por URL no redirige ni avisa (F07-01)', async () => {
+      backendStage = 'SEGUIMIENTO';
+      await open('/workspace/5/renewal', 'APROBADO');
+
+      expect(router.url).toBe('/workspace/5/renewal');
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it('con una etapa anterior a SEGUIMIENTO, /renewal vuelve a la actual con el aviso de Renovación (F07-02)', async () => {
+      backendStage = 'EVALUACION';
+      await open('/workspace/5/renewal', 'EN_EVALUACION');
+
+      expect(router.url).toBe('/workspace/5/evaluation');
+      expect(notify).toHaveBeenCalledOnceWith(stageNotReachedMessage('Renovación'), 'info');
+      expect(barItem('RENOVACION').querySelector('a')).toBeNull();
+    });
+
+    it('con etapa, el espacio no pide el estado de la renovación (F07-05)', async () => {
+      backendStage = 'SEGUIMIENTO';
+      await open('/workspace/5/follow-up', 'APROBADO');
+
+      expect(obtener).not.toHaveBeenCalled();
+    });
+
+    it('sin etapa y con otro estado, tampoco lo pide (F07-05)', async () => {
+      backendStage = null;
+      await open('/workspace/5/info', 'APROBADO');
+
+      expect(obtener).not.toHaveBeenCalled();
+    });
+
+    for (const estado of ['SOLICITADA', 'EN_PLENO', 'APLAZADA'] as const) {
+      it(`VENCIDO_SIN_RENOVACION sin etapa con solicitud ${estado}: «Ver solicitud de renovación» lleva a renewal (F07-04)`, async () => {
+        backendStage = null;
+        obtener.and.returnValue(of(viva(estado)));
+        await openWith('/workspace/5/info', VENCIDO);
+
+        expect(obtener).toHaveBeenCalledOnceWith('5');
+        expect(renewalButton()).toBeDefined();
+
+        renewalButton()!.click();
+        await harness.fixture.whenStable();
+        harness.detectChanges();
+
+        expect(router.url).toBe('/workspace/5/renewal');
+        expect(notify).not.toHaveBeenCalled();
+        expect(renewalButton()).toBeUndefined();
+      });
+    }
+
+    for (const caso of ['APROBADA', 'RECHAZADA', 'null', 'error'] as const) {
+      it(`VENCIDO_SIN_RENOVACION sin etapa y ${caso}: sin acción ni aviso (F07-05)`, async () => {
+        backendStage = null;
+        obtener.and.returnValue(
+          caso === 'null'
+            ? of(null)
+            : caso === 'error'
+              ? throwError(() => ({ status: 404 }))
+              : of(viva(caso)),
+        );
+        await openWith('/workspace/5/info', VENCIDO);
+
+        expect(obtener).toHaveBeenCalledTimes(1);
+        expect(renewalButton()).toBeUndefined();
+        expect(notify).not.toHaveBeenCalled();
+      });
+    }
+
+    it('VENCIDO_SIN_RENOVACION se muestra como «Vencido sin renovación» (F07-06)', async () => {
+      backendStage = null;
+      await openWith('/workspace/5/info', VENCIDO);
+
+      expect(root().textContent).toContain('Vencido sin renovación');
+      expect(root().textContent).not.toContain('Estado no reconocido');
+    });
   });
 
   describe('etapas posteriores a la actual (F11-41 a F11-43, 24/11/2026)', () => {

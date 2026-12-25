@@ -221,7 +221,7 @@ interface ProtocoloHistorialEvento {
                   mat-stroked-button
                   color="accent"
                   [disabled]="protocolo.estado !== EstadoProtocolo.APROBADO_DEFINITIVO"
-                  [routerLink]="['/investigador/renovacion', protocolo.id]"
+                  [routerLink]="['/dashboard/protocols/workspace', protocolo.id, 'renewal']"
                 >
                   <mat-icon class="me-2">update</mat-icon> Renovar Aprobación
                 </button>

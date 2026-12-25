@@ -104,6 +104,8 @@ export const ENDPOINTS = {
       `/follow-up/protocols/${protocolId}/deliverables/${hitoId}/submit`,
     PRORROGA: (protocolId: string, hitoId: string) =>
       `/follow-up/protocols/${protocolId}/deliverables/${hitoId}/prorroga`,
+    // TSK-016-SG14 y SG14c (spec-003 RF-16.1 v1.7.58): GET estado y POST solicitud (F07-T01)
+    RENEWAL_REQUEST: (protocolId: string) => `/follow-up/protocols/${protocolId}/renewal-request`,
     // TSK-016-SG09 (spec-003 RF-15.3)
     PRONUNCIAMIENTO: (convocatoriaId: string, convocatoriaProtocoloId: string) =>
       `/follow-up/meetings/${convocatoriaId}/informes/${convocatoriaProtocoloId}/pronunciamiento`,
