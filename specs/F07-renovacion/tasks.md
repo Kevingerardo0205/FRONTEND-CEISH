@@ -11,8 +11,8 @@
 
 **Capa:** todas (domain → application → infrastructure → presentation) + rutas + retiro.
 **Rama:** `feat/F07-T01-renovacion-etapa`
-**Estado:** Paso 1 (spec) hecho; Paso 2 a la espera de la confirmación de la usuaria (D5 a D8, D11,
-D13 y D14 son propuestas del Paso 1).
+**Estado:** Paso 1 hecho (`6b1c389`; spec-ui 0.2 con D5 a D8, D11, D13 y D14 confirmadas y el diseño
+D15 del 24/12/2026). Paso 2 en curso.
 **Cubre:** spec-003 RF-16.1 v1.7.58; `spec-ui.md` D1 a D14; criterios F07-01 a F07-14.
 
 **Línea base** (Paso 0, 24/12/2026, `dev` `b10fc7c`): `tsc` exit 0; `TOTAL: 2188 SUCCESS`; `npx eslint`
