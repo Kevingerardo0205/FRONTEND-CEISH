@@ -69,6 +69,36 @@ src/
 
 `src/features/shell/presentation/app-shell/` y `role-selector/` ya existen (T13b y T13c). Las rutas por rol activo están en `src/app/app.routes.ts`, `src/features/dashboard/routes.ts` y `src/infrastructure/guards/role-home.guard.ts` (T13d).
 
+### T14d — confirmación de acciones irreversibles (25/12/2026)
+
+Spec: `spec-ui.md` §11 (v0.12), D17 a D24. Rama `feat/f00-t14d-confirmacion` (desde `dev` `150d80e`). Todo es `presentation` (`shared/ui` y las páginas); no cambia ningún caso de uso, port ni adapter.
+
+**Archivos nuevos** (búsqueda de equivalentes en §9, filas T14d):
+
+| Archivo | Qué |
+|---|---|
+| `src/shared/ui/confirmation/confirmation.types.ts` | `ConfirmationKind` (`'envio' \| 'decision' \| 'peligro'`), `ConfirmationSummaryItem` (`{ label, value: string \| readonly string[] }`), `ConfirmationRequest<T>` (D18) y la tabla de variantes de D19 (ícono, clase de tono, `busyLabel` por defecto) |
+| `src/shared/ui/confirmation/confirmation.service.ts` + spec | `confirm<T>(request): Observable<T>`; estado en un signal de solo lectura (`current`: la solicitud y si está en curso); `accept()` y `cancel()`, que usa el anfitrión. Cierra como cancelada en `NavigationStart` si no está en curso. Mismo patrón que `UndoToastService` (signal + anfitrión único) |
+| `src/shared/ui/confirmation/confirmation-host.component.ts` + spec | `<app-confirmation-host />`: dibuja `app-dialog` con `tone`, `busy` y `app-confirmation-body` a partir de `current()` |
+| `src/shared/ui/confirmation/confirmation-body.component.ts` + spec | `<app-confirmation-body>`: consecuencia y resumen (D21); lo usan el anfitrión y los dos componentes de D22 |
+
+**Archivos que cambian:**
+
+| Archivo | Cambio |
+|---|---|
+| `src/shared/ui/dialog/dialog.component.{ts,html,scss}` + spec | Inputs `tone` (`ConfirmationKind \| null`, por defecto `null`) y `busy` (por defecto `false`), y `busyLabel`; ícono decorativo por variante; con `busy`: `aria-busy`, botones deshabilitados, Esc y Cancelar sin efecto. La corrección de la prueba de foco sale de T14d-0 (D24) |
+| `src/styles/_tokens.scss` | `--c-danger: #991b1b` y `--c-danger-dark: #7f1d1d` (spec-ui §3) |
+| `src/app/app.component.ts` | Monta `<app-confirmation-host />` junto a `<app-undo-toast-host />` |
+| Las 14 páginas de D17 (filas 1 a 4 y 6 a 15) + sus specs | La acción llama a `confirmation.confirm({ …, action: () => useCase.execute(…) })` y conserva sus manejadores `next` y `error`. Las que tenían `app-dialog` (carta firmada) dejan la plantilla y el signal de pendiente |
+| `calls-management.page.ts` (pronunciamiento) + spec | Sale el `app-dialog` de la plantilla, `pendingPronunciamiento` e `isRegisteringPronunciamiento` como «enviando» |
+| `user-management.page.ts` + spec | Revocar acceso con `ConfirmationService` (variante `peligro`) |
+| `otorgar-prorroga.dialog.ts`, `editar-parametro.dialog.ts` + specs | `busy` en lugar de `confirmDisabled` durante el envío y `app-confirmation-body` en el paso «confirmar» (D22) |
+| `src/infrastructure/services/notification.service.ts` + spec | Sin `confirm()` ni `MatDialog` (D23) |
+
+**Archivos que se borran** (D23, con `git grep` vacío antes de borrar): `src/shared/components/confirm-dialog/confirm-dialog.component.ts` y `src/features/auth/presentation/components/user-list/user-list.component.ts`. La hoja `src/styles/confirm-dialog.component.scss` se queda (la usa `conflict-dialog`).
+
+**Cómo se prueba una pantalla:** con el `ConfirmationService` real (sin doble): la prueba pulsa la acción, lee `current()` (título, botón, variante y resumen), comprueba que el caso de uso **no** se llamó, y después llama a `accept()` o `cancel()`. No hace falta montar el anfitrión en cada pantalla; el anfitrión y `Dialog` se prueban una vez en `shared/ui`.
+
 ### application — rol activo
 
 - Rol por defecto: el último guardado en localStorage (lectura y escritura dentro de try/catch), si sigue siendo válido para el usuario.
@@ -82,7 +112,7 @@ src/
 - `DataTable` muestra los estados con esta prioridad: cargando > error > vacío > datos.
 - `PageHeader` usa el input `heading` y no `title`.
 - `UndoToast`: `UndoToastService.show({ message, undo?, duration?, tone? })`, un aviso a la vez (el nuevo reemplaza al anterior), 5 s por defecto. `tone` (`success` | `error` | `info`) existe para conservar el tipo de `notify()`. La región `role="status"` del host está siempre en el DOM.
-- `notification.service`: misma firma pública. `notify()` usa `UndoToast` (4 s, como antes); `confirm()` sigue con `MatDialog` y un TODO para migrar a `Dialog` sección por sección.
+- `notification.service`: misma firma pública. `notify()` usa `UndoToast` (4 s, como antes); `confirm()` sigue con `MatDialog` y un TODO para migrar a `Dialog` sección por sección. **T14d (25/12/2026):** `confirm()` se retira; las confirmaciones usan `ConfirmationService` (§2, T14d).
 - `Dialog` (solo acciones irreversibles) e `InlinePanel`: `open` es un `model()`. Cancelar o Esc cierran; Confirmar solo emite `confirmed` y la pantalla decide cuándo cerrar. `Dialog` usa `cdkTrapFocus` con `autoCapture` (foco atrapado y devuelto al abrir/cerrar).
 
 ### Excepciones conocidas a las reglas de capas
@@ -148,9 +178,9 @@ Cada sección amplía la regla a sus carpetas cuando las reemplaza. R3 aplicado 
 
 | Acción | Elementos |
 |---|---|
-| **Reutilizar** | `auth.guard`, `verificado.guard`, interceptores (jwt, error, audit), `endpoints.constant`, adapters, `confirm-dialog`, `session-expired-dialog`, `conflict-dialog`, `file-uploader`, pipes `protocol-status-*`, `estado.resolver` |
+| **Reutilizar** | `auth.guard`, `verificado.guard`, interceptores (jwt, error, audit), `endpoints.constant`, adapters, `session-expired-dialog`, `conflict-dialog`, `file-uploader`, pipes `protocol-status-*`, `estado.resolver` |
 | **Ajustar** | `role.guard`: varios roles + rol activo |
-| **Reemplazar** | `DashboardPage` (layout) y `sidebar` → `AppShell`; `notification.service` → `UndoToast`/`Dialog`; `permissions.directive` → directiva por rol, o eliminarla (eliminada en T14, sin usos) |
+| **Reemplazar** | `DashboardPage` (layout) y `sidebar` → `AppShell`; `notification.service` → `UndoToast`/`Dialog`; `confirm-dialog` → `ConfirmationService` (retirado en T14d, §11 D23 de spec-ui; antes figuraba en «Reutilizar»); `permissions.directive` → directiva por rol, o eliminarla (eliminada en T14, sin usos) |
 | **Retirar** | `shared/constants/menu-ui.config.ts` |
 
 ## 5. Fuera de alcance
@@ -213,7 +243,10 @@ Clasificación: **(a)** no había nada equivalente · **(b)** existe y el nuevo 
 
 | Pieza nueva | Equivalente actual (ruta) | Clasificación | Acción |
 |---|---|---|---|
-| `Dialog` | `shared/components/confirm-dialog` (vía `NotificationService.confirm()` y `user-management.page.ts`) | (b) | Migrar sección por sección (TODO en `notification.service`); retirar `ConfirmDialogComponent` cuando no tenga usos (T14d, propuesta) |
+| `Dialog` | `shared/components/confirm-dialog` (vía `NotificationService.confirm()` y `user-management.page.ts`) | (b) | Migrar sección por sección (TODO en `notification.service`); retirar `ConfirmDialogComponent` cuando no tenga usos (T14d, propuesta). **T14d (25/12/2026):** se retira en T14d (spec-ui §11 D23) |
+| `ConfirmationService` + `ConfirmationHost` (T14d) | `NotificationService.confirm()` (`MatDialog` + `ConfirmDialogComponent`; única llamada en `user-list.component.ts`, sin uso), `app-dialog` escrito a mano con un signal de pendiente (`resolution-stage`, `calls-management`, `otorgar-prorroga`, `editar-parametro`) y `window.confirm` (`security.page.ts`, sin ruta) | (b) | Reemplaza a `confirm()` y a los `app-dialog` de un paso; reutiliza `Dialog` como pieza visual y el patrón signal + anfitrión de `UndoToastService`. `window.confirm` se va con `features/security` en F08 (spec-ui §11) |
+| `ConfirmationBodyComponent` (T14d) | Cuerpos armados a mano en cada `app-dialog` y `message` de `ConfirmDialogData` | (b) | Un solo formato: consecuencia + resumen (spec-ui §11 D21) |
+| Variantes `tone` de `Dialog` (T14d) | `type` (`primary`, `warn`, `info`, `success`) e `icon` de `ConfirmDialogData` | (b) | Tres variantes por tipo de acción (spec-ui §11 D19); el resto se retira con `ConfirmDialogComponent` |
 | `Dialog` | `shared/components/conflict-dialog` (`resolution-generator.page.ts`), `shared/components/session-expired-dialog` (`error.interceptor.ts`) | (a) | Propósito distinto (avisos del sistema). Se mantienen |
 | `Dialog` | 13 diálogos propios con `MatDialog` (`assign-peers-modal`, `modal-reasignacion`, `extend/suspend-role-dialog`, `otp-verification`…) | (a) | Son formularios, no confirmaciones. Se revisan al reemplazar cada pantalla |
 | `UndoToast` | `infrastructure/services/notification.service.ts` (`notify()`) | (b) | Ya reemplazado por dentro en T11 (`notify()` → `UndoToastService`) |
@@ -253,7 +286,8 @@ Clasificación: **(a)** no había nada equivalente · **(b)** existe y el nuevo 
 | Cadenas de rol sueltas en `data.roles` (`ADMIN`, `ADMIN_TI`, `PRESIDENTA`) y `Role` VO | T07 ya compara con el rol activo; las rutas cambian con el nuevo `app.routes.ts` | T13 | PR F00b |
 | `permissions.directive.ts` sin usos | Código muerto | Retirado en T14 | PR T14 (`chore/t14-retiro-parcial`) |
 | `dashboard/presentation/dashboard-routing.module.ts` sin referencias | Código muerto (las rutas vivas están en `dashboard/routes.ts`) | Retirado en T14 | PR T14 (`chore/t14-retiro-parcial`) |
-| `ConfirmDialogComponent` (`NotificationService.confirm()`) y `Dialog` | La firma de `confirm()` se mantiene para no romper pantallas | **T14d (propuesta):** retirar `ConfirmDialogComponent` cuando `confirm()` no tenga llamadas | PR de la última sección que lo use |
+| `ConfirmDialogComponent` (`NotificationService.confirm()`) y `Dialog` | La firma de `confirm()` se mantiene para no romper pantallas | **T14d (25/12/2026, en `tasks.md`):** retirar `ConfirmDialogComponent`, `confirm()` y `user-list` (spec-ui §11 D23) | PR T14d (`feat/f00-t14d-confirmacion`) |
+| `app-dialog` de dos pasos (`otorgar-prorroga`, `editar-parametro`) y `ConfirmationService` | El primer paso es un formulario propio de cada pantalla (spec-ui §11 D22) | No es un duplicado a retirar: se queda por decisión; se revisa si aparece un tercer uso igual | — |
 | `MatSnackBar` directo (167 llamadas) y `UndoToast` | Las pantallas viejas lo usan directo | Cada sección F01–F08; **T14c (propuesta)** para las que no se reemplazan (auth, perfil…) | PR de cada sección |
 | `.status-badge` (y `.badge-status`, `.status-tag`, `.status-chip` locales) y `StatusChip` | Las pantallas viejas pintan el estado con sus propias clases (vía pipes de `ProtocolUI`) | Cada sección F01–F08, al reemplazar sus pantallas; `.status-badge` se borra cuando no tenga usos. La regla de uso de `StatusChip` con `ProtocolUI` está en §9 (T14b) | PR de cada sección |
 | `progress-scaffold` de `protocol-workspace` y `StageBar` | El backend no expone `etapa` (RF-EST.2) | Retirado en EP1 con el `premium-header` | PR EP1 (`feat/f00-ep1-encabezado-protocolo`) |
