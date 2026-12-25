@@ -276,7 +276,7 @@ Las rutas con `data.permissions` dependen de los permisos que el backend asigne 
 - `/dashboard/protocols/list`, `/dashboard/protocols/validation/list`, `/dashboard/protocols/reception/new` (roles `SECRETARIA`), `/dashboard/protocols/workspace/:id/{info|validation|evaluation|follow-up}`
 - `/dashboard/evaluations/assignment`, `/dashboard/evaluations/reassignment/:protocolId`, `/dashboard/evaluations/reassign/:id`, `/dashboard/evaluations/consolidation/:id`, `/dashboard/evaluations/subsanaciones`
 - `/dashboard/resolutions/calls`, `/dashboard/resolutions/generator` (roles `SECRETARIA`, `PRESIDENTE`)
-- `/dashboard/follow-up/adverse-events`, `/dashboard/follow-up/adverse-events/new`, `/dashboard/renewals/request`
+- `/dashboard/follow-up/adverse-events`, `/dashboard/follow-up/adverse-events/new`, ~~`/dashboard/renewals/request`~~ (retirada en F07-T01, 24/12/2026: la solicitud vive en `/dashboard/protocols/workspace/:id/renewal`)
 - `/dashboard/reports/{stats|msp|custom}` (roles `SECRETARIA`, `PRESIDENTE`)
 - `/dashboard/audit/logs`, `/dashboard/audit/trail/:id` (roles `SECRETARIA`, `PRESIDENTE`), `/dashboard/notifications/center`
 - `/dashboard/investigador/*` (las rutas del investigador también admiten `SECRETARIA`; ver D2 en §8)
@@ -294,7 +294,7 @@ Las rutas con `data.permissions` dependen de los permisos que el backend asigne 
 
 **Investigador**
 - `/dashboard/home`, `/dashboard/profile`, `/dashboard/notifications/center`
-- `/dashboard/investigador/{nuevo-protocolo|mis-protocolos|protocolo/:id/editar|protocolo-legacy/:id|evento-adverso/:id|renovacion/:id}`
+- `/dashboard/investigador/{nuevo-protocolo|mis-protocolos|protocolo/:id/editar|protocolo-legacy/:id|evento-adverso/:id}` (`renovacion/:id` retirada en F07-T01, 24/12/2026: la solicitud vive en `/dashboard/protocols/workspace/:id/renewal`)
 - `/dashboard/investigador/protocolo/:id` → redirige a `/dashboard/protocols/workspace/:id/info`
 
 **Sin rol del comité** (se verifican igual): `/auth/{login|register|confirm-email|setup-account|forgot-password|reset-password}`. `audit/logs` y `notifications/templates` ya tienen roles de la matriz (ver Secretaría).

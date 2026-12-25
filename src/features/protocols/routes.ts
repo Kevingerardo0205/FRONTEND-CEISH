@@ -16,6 +16,8 @@ import { IAgendaFollowUpPort } from '../follow-up/domain/ports/IAgendaFollowUpPo
 import { FollowUpHttpAdapter } from '../follow-up/infrastructure/follow-up-http.adapter';
 import { ObtenerAgendaUseCase } from '../follow-up/application/obtener-agenda.use-case';
 import { SubirInformeHitoUseCase } from '../follow-up/application/subir-informe-hito.use-case';
+import { ObtenerSolicitudRenovacionUseCase } from '../follow-up/application/obtener-solicitud-renovacion.use-case';
+import { SolicitarRenovacionUseCase } from '../follow-up/application/solicitar-renovacion.use-case';
 import { PROTOCOL_HEADER_PROVIDERS } from './protocol-header.providers';
 
 export const PROTOCOL_ROUTES: Routes = [
@@ -121,11 +123,14 @@ export const PROTOCOL_ROUTES: Routes = [
             data: { roles: [...WORKSPACE_TAB_ROLES['follow-up']] },
           },
           {
+            // F07-T01 (spec-ui D13): solicitud de renovación del investigador (RF-16.1). El puerto
+            // IRenewalRequestPort es global (app.config.ts, D6).
             path: 'renewal',
             loadComponent: () =>
-              import('./presentation/pages/protocol-workspace/protocol-workspace-stage.page').then(
-                (m) => m.ProtocolWorkspaceStagePage,
+              import('../follow-up/presentation/pages/renewal-stage/renewal-stage.page').then(
+                (m) => m.RenewalStagePage,
               ),
+            providers: [ObtenerSolicitudRenovacionUseCase, SolicitarRenovacionUseCase],
             canActivate: [redirectEvaluatorToMyEvaluations, RoleGuard],
             data: { roles: [...WORKSPACE_TAB_ROLES.info], stage: 'RENOVACION' },
           },

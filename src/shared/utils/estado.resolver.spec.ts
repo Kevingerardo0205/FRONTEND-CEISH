@@ -3,7 +3,8 @@ import { estadoById } from './estado.resolver';
 
 /**
  * Ids del backend (dev: `src/modules/protocols/domain/enums/protocol-status.enum.ts` y, para el 25,
- * la migración `1796000000000-AddCallsAndSessions`). Es la referencia: no se deriva del catálogo.
+ * la migración `1796000000000-AddCallsAndSessions`; para el 22, `2000000000021-SeedEstadoVencidoSinRenovacion`,
+ * F07-T01). Es la referencia: no se deriva del catálogo.
  */
 const EXPECTED_CODE_BY_ID: Record<number, string> = {
   9: 'INICIADO',
@@ -19,6 +20,7 @@ const EXPECTED_CODE_BY_ID: Record<number, string> = {
   19: 'REQUIERE_SUBSANACION_VERSION',
   20: 'REQUIERE_SUBSANACION_DOC',
   21: 'EN_CONTROL_DOCUMENTAL',
+  22: 'VENCIDO_SIN_RENOVACION',
   25: 'APROBADO_CON_CONDICION',
 };
 

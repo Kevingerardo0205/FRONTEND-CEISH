@@ -47,6 +47,7 @@ const LABEL_BY_STATUS_CODE: Readonly<Record<string, string>> = {
   RECHAZADO: 'Rechazado',
   REQUIERE_SUBSANACION_VERSION: 'Requiere nueva versión',
   EN_CONTROL_DOCUMENTAL: 'Nueva versión en revisión documental',
+  VENCIDO_SIN_RENOVACION: 'Vencido sin renovación', // F07-T01 (spec-ui D5)
 };
 
 /** Etiqueta del estado canónico; el borrador se reconoce aparte (`status` BORRADOR, D13). */

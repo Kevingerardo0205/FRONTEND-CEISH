@@ -45,6 +45,7 @@ import { MatDialogModule } from '@angular/material/dialog';
 import { TERMS_NOT_ACCEPTED_REASON } from '@domain/entities/peer-assignment-composition';
 
 import { ProtocolWorkspaceService } from '../../../application/services/protocol-workspace.service';
+import { DetectarRenovacionVivaUseCase } from '../../../application/detectar-renovacion-viva.use-case';
 
 type AssignmentOrigin = 'assignment-list' | 'assignment-form';
 
@@ -119,7 +120,7 @@ const STAGE_PATHS: Readonly<Record<StageCode, string>> = {
             (notReachedStageClick)="onNotReachedStage($event)"
             (notApplicableStageClick)="onNotReachedStage($event)"
           >
-            @if (visibleActions().length || showTermsNotice() || returnOrigin()) {
+            @if (visibleActions().length || showTermsNotice() || returnOrigin() || showRenewalAction()) {
               <div protocolHeaderAction class="header-action">
                 @if (returnOrigin()) {
                   <button
@@ -129,6 +130,13 @@ const STAGE_PATHS: Readonly<Record<StageCode, string>> = {
                   >
                     <mat-icon aria-hidden="true">arrow_back</mat-icon>
                     <span>{{ returnLabel() }}</span>
+                  </button>
+                }
+                <!-- F07-T01 (D5): protocolo vencido sin etapa y con una solicitud de renovación viva -->
+                @if (showRenewalAction()) {
+                  <button type="button" class="header-action__button" (click)="openRenewalStage()">
+                    <mat-icon aria-hidden="true">update</mat-icon>
+                    <span>Ver solicitud de renovación</span>
                   </button>
                 }
                 @for (action of visibleActions(); track action.id) {
@@ -362,6 +370,7 @@ export class ProtocolWorkspaceComponent implements OnInit {
   private notifications = inject(NotificationService);
   private roleHome = inject(RoleHome);
   private destroyRef = inject(DestroyRef);
+  private detectarRenovacionViva = inject(DetectarRenovacionVivaUseCase);
   /** F10 D20 (3) y F03 D5 (1): el mismo texto que el motivo del formulario de asignación. */
   readonly termsNotAcceptedReason = TERMS_NOT_ACCEPTED_REASON;
 
@@ -576,6 +585,49 @@ export class ProtocolWorkspaceComponent implements OnInit {
   showTermsNotice = computed(
     () => this.awaitingTimelineAcceptance() && !this.onAssignmentStage() && this.assignPeersAllowed(),
   );
+
+  /**
+   * F07-T01 (spec-ui D5): `VENCIDO_SIN_RENOVACION` no tiene etapa en el backend, así que no hay barra.
+   * Solo en ese caso se pregunta, una vez por `:id`, si hay una solicitud de renovación viva.
+   */
+  private readonly needsRenewalProbe = computed(
+    () => this.header() !== null && this.header()?.stage === null && this.statusCode() === 'VENCIDO_SIN_RENOVACION',
+  );
+  private renewalProbeFor: string | null = null;
+  private readonly renewalLive = signal<{ readonly id: string; readonly live: boolean } | null>(null);
+
+  private readonly probeRenewal = effect(() => {
+    const id = this.protocol()?.id;
+    if (id === undefined || id === null || !this.needsRenewalProbe()) return;
+    const key = String(id);
+    if (this.renewalProbeFor === key) return;
+    this.renewalProbeFor = key;
+    untracked(() =>
+      this.detectarRenovacionViva
+        .execute(key)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((live) => this.renewalLive.set({ id: key, live })),
+    );
+  });
+
+  /** La acción solo con la respuesta del `:id` actual y fuera de la etapa Renovación. */
+  readonly showRenewalAction = computed(() => {
+    const result = this.renewalLive();
+    const id = this.protocol()?.id;
+    return (
+      !!result &&
+      result.live &&
+      id !== undefined &&
+      id !== null &&
+      result.id === String(id) &&
+      this.needsRenewalProbe() &&
+      this.selectedStage() !== 'RENOVACION'
+    );
+  });
+
+  openRenewalStage(): void {
+    void this.router.navigate(['renewal'], { relativeTo: this.route });
+  }
 
   /**
    * Pestañas de la etapa seleccionada en la barra (F11-28 a F11-30): RECEPCIÓN muestra Resumen y

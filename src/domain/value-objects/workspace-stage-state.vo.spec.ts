@@ -10,9 +10,23 @@ describe('isStageNotReached (ep2c §3.8, F11-41 a F11-43)', () => {
     expect(isStageNotReached(stage('ASIGNACION'), pending, stage('EVALUACION'))).toBeTrue();
   });
 
-  it('SEGUIMIENTO y RENOVACION «no disponibles» posteriores a la actual tampoco', () => {
+  it('una etapa «no disponible» posterior a la actual tampoco (estado explícito)', () => {
     expect(isStageNotReached(stage('EVALUACION'), unavailable, stage('SEGUIMIENTO'))).toBeTrue();
     expect(isStageNotReached(stage('EVALUACION'), unavailable, stage('RENOVACION'))).toBeTrue();
+  });
+
+  it('F07-T01 (D3): RENOVACION PENDIENTE se abre cuando la etapa actual es SEGUIMIENTO', () => {
+    expect(isStageNotReached(stage('SEGUIMIENTO'), pending, stage('RENOVACION'))).toBeFalse();
+  });
+
+  it('F07-T01 (D3): RENOVACION PENDIENTE sigue sin alcanzar con una etapa actual anterior a SEGUIMIENTO', () => {
+    for (const code of ['RECEPCION', 'ASIGNACION', 'EVALUACION', 'RESOLUCION']) {
+      expect(isStageNotReached(stage(code), pending, stage('RENOVACION'))).withContext(code).toBeTrue();
+    }
+  });
+
+  it('F07-T01 (D3): la excepción es solo de RENOVACION (SEGUIMIENTO con RESOLUCION actual sigue sin alcanzar)', () => {
+    expect(isStageNotReached(stage('RESOLUCION'), pending, stage('SEGUIMIENTO'))).toBeTrue();
   });
 
   it('la etapa actual nunca se bloquea, aunque su estado dijera PENDIENTE', () => {

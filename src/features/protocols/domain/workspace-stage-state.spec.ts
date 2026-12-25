@@ -108,7 +108,7 @@ describe('deriveStageStates (ep2c §3.4, estados derivados de la etapa actual)',
       EVALUACION: pending,
       RESOLUCION: pending,
       SEGUIMIENTO: pending,
-      RENOVACION: unavailable,
+      RENOVACION: pending,
     });
   });
 
@@ -119,20 +119,27 @@ describe('deriveStageStates (ep2c §3.4, estados derivados de la etapa actual)',
       EVALUACION: pending,
       RESOLUCION: pending,
       SEGUIMIENTO: pending,
-      RENOVACION: unavailable,
+      RENOVACION: pending,
     });
   });
 
-  it('RENOVACION es no disponible; SEGUIMIENTO es EN_CURSO cuando es la etapa actual', () => {
+  it('F07-T01 (D3): RENOVACION sigue la regla general; con SEGUIMIENTO actual es PENDIENTE (y se abre, ver isStageNotReached)', () => {
     expect(deriveStageStates(stage('SEGUIMIENTO'), 'APROBADO')).toEqual({
       RECEPCION: done,
       ASIGNACION: done,
       EVALUACION: done,
       RESOLUCION: done,
       SEGUIMIENTO: running,
-      RENOVACION: unavailable,
+      RENOVACION: pending,
     });
-    expect(deriveStageStates(stage('RENOVACION'), 'APROBADO')['RENOVACION']).toEqual(unavailable);
+    expect(deriveStageStates(stage('RENOVACION'), 'APROBADO')['RENOVACION']).toEqual(running);
+  });
+
+  it('F07-T01 (D3): ninguna etapa queda «no disponible» en un protocolo en curso', () => {
+    for (const current of Stage.all()) {
+      const states = deriveStageStates(current, 'APROBADO');
+      expect(Object.values(states)).withContext(current.code).not.toContain(unavailable);
+    }
   });
 
   it('un estado desconocido o nulo no cierra el protocolo', () => {

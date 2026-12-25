@@ -81,7 +81,7 @@ infrastructure → adapters HTTP (*-http.repository.ts), mappers DTO↔entidad
 | F04-convocatoria-y-sesion | Convocatoria, sesión, tomar lista, resultados, corregir decisión | F00, F03 |
 | F05-resolucion | Emitir resolución, aprobado con condición | F00, F04 |
 | F06-seguimiento | Calendario, control del informe, evento adverso | F00, F05 |
-| F07-renovacion | Etapa 7: solicitud, pares, pleno, resolución | F00, F06 |
+| F07-renovacion | Etapa 7: solicitud, pares, pleno, resolución. Desde el 24/12/2026 la carpeta es `specs/F07-renovacion` (F07-T01: solicitud del investigador en la etapa `workspace/:id/renewal`, spec-003 v1.7.58 RF-16.1) | F00, F06 |
 | F08-configuracion-y-reportes | Plazos, usuarios (roles fijos), reportes; desde el 17/11/2026 la carpeta es `specs/F08-configuracion` (CF1: `Formatos`) | F00 |
 | F09-investigador-borrador-envio | Investigador: borrador, envío a la Secretaría, continuar borrador, mensajes del envío (spec-001 v3.7.2 RF-02.3, RF-02.5) | F00 |
 | F10-menu-por-rol | Menú lateral por rol activo de los 4 roles, desde una sola configuración (spec-001 HU-001) | F00 |

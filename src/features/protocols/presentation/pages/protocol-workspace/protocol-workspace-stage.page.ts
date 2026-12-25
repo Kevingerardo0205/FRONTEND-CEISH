@@ -9,13 +9,12 @@ import { IResolutionRepositoryPort } from '@domain/ports/IResolutionRepositoryPo
 import { WorkspaceInformationState } from '../../../domain/workspace-stage-state';
 import { STAGE_SCREEN_MISSING_MESSAGE } from '../../../domain/workspace-stage-messages';
 
-type StageCode = 'EVALUACION' | 'RESOLUCION' | 'SEGUIMIENTO' | 'RENOVACION';
+type StageCode = 'EVALUACION' | 'RESOLUCION' | 'SEGUIMIENTO';
 
 const TITLES: Readonly<Record<StageCode, string>> = {
   EVALUACION: 'Evaluación',
   RESOLUCION: 'Resolución',
   SEGUIMIENTO: 'Seguimiento',
-  RENOVACION: 'Renovación',
 };
 
 @Component({
@@ -93,7 +92,7 @@ export class ProtocolWorkspaceStagePage implements OnInit {
             this.informationState.set({ kind: 'unavailable' });
             return of(null as readonly unknown[] | null);
           }
-          if (stage === 'SEGUIMIENTO' || stage === 'RENOVACION') {
+          if (stage === 'SEGUIMIENTO') {
             this.informationState.set({ kind: 'unavailable' });
             return of(null as readonly unknown[] | null);
           }

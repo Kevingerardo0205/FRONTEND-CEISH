@@ -177,7 +177,7 @@ En todos los roles: "Cerrar sesión" abajo, separado de las opciones, en gris (D
 | Rol | Opción | Por qué no está | Cuándo |
 |---|---|---|---|
 | SECRETARIA | Seguimiento | F06 no está hecho (`/dashboard/follow-up` es solo el registro de eventos adversos) | F06 |
-| SECRETARIA | Renovaciones | No existe bandeja (`/dashboard/renewals/request` es una solicitud) | F07 |
+| SECRETARIA | Renovaciones | No existe bandeja (~~`/dashboard/renewals/request` es una solicitud~~; esa ruta se retira en F07-T01, 24/12/2026, y la solicitud se ve por protocolo en `workspace/:id/renewal`). Las solicitudes por agendar salen en la creación de la convocatoria (F04-T04) | F07 |
 | PRESIDENTE | Mis pendientes | No hay pantalla ni endpoint; el inicio actual tiene números inventados (S-3) | Sección de Presidencia |
 | PRESIDENTE | Por firmar | No hay pantalla ni endpoint | Sección de Presidencia |
 | PRESIDENTE | Protocolos | `/protocolos` y `protocols/list` son solo de SECRETARIA | Sección de Presidencia |

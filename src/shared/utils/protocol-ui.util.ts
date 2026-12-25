@@ -23,6 +23,8 @@ export const EstadoUIMap: Record<EstadoCatalogKey, EstadoUIMetadata> = {
   REQUIERE_SUBSANACION_DOC: { label: 'Subsanación Documental', cssClass: 'rejected' },
   EN_CONTROL_DOCUMENTAL: { label: 'Control Documental', cssClass: 'review' },
   APROBADO_CON_CONDICION: { label: 'Aprobado con condiciones', cssClass: 'approved' },
+  // F07-T01 (spec-ui D5): estado 22 del backend; el chip del espacio lo muestra en rojo.
+  VENCIDO_SIN_RENOVACION: { label: 'Vencido sin renovación', cssClass: 'rejected' },
 };
 
 const BackendEstadoUIMap: Readonly<Record<string, EstadoUIMetadata>> = {

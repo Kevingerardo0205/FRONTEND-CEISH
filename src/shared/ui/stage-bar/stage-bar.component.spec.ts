@@ -58,6 +58,29 @@ describe('StageBarComponent', () => {
     ]);
   });
 
+  it('F07-T01 (D3): con SEGUIMIENTO actual, Renovación pendiente tiene enlace y se anuncia «pendiente»', () => {
+    fixture.componentRef.setInput('links', {
+      RENOVACION: '/dashboard/protocols/workspace/42/renewal',
+    });
+    const el = render('SEGUIMIENTO');
+    const renovacion = item(el, 'RENOVACION');
+
+    expect(renovacion.classList).toContain('step--pending');
+    expect(renovacion.querySelector('a')?.getAttribute('href')).toBe('/dashboard/protocols/workspace/42/renewal');
+    expect(renovacion.querySelector('button')).toBeNull();
+    expect(hiddenText(renovacion)).toBe(', pendiente');
+  });
+
+  it('F07-T01 (D3): con RESOLUCION actual, Renovación pendiente sigue sin enlace', () => {
+    fixture.componentRef.setInput('links', {
+      RENOVACION: '/dashboard/protocols/workspace/42/renewal',
+    });
+    const el = render('RESOLUCION');
+
+    expect(item(el, 'RENOVACION').querySelector('a')).toBeNull();
+    expect(hiddenText(item(el, 'RENOVACION'))).toBe(', etapa pendiente, aún no disponible');
+  });
+
   it('conserva el protocolId en los enlaces absolutos de las seis etapas', () => {
     fixture.componentRef.setInput('links', {
       RECEPCION: '/dashboard/protocols/workspace/42/reception',

@@ -60,9 +60,6 @@ export function unavailableStageState(): WorkspaceStageState {
 /** Códigos de estado (catálogo: ids 18 y 12) con los que el protocolo queda cerrado. */
 const CLOSED_PROTOCOL_STATUS_CODES: readonly string[] = ['RECHAZADO', 'ARCHIVADO_VENCIMIENTO'];
 
-/** Etapas que todavía no existen como apartado con datos propios. */
-const UNAVAILABLE_STAGE_CODES: readonly StageCode[] = ['RENOVACION'];
-
 /**
  * Estados de la barra «derivados de la etapa actual» (ep2c.md §3.4, decisión del 24/11/2026).
  * Es la única inferencia permitida: usa solo `header.stage` y el código de estado del protocolo.
@@ -70,8 +67,8 @@ const UNAVAILABLE_STAGE_CODES: readonly StageCode[] = ['RENOVACION'];
  *
  * - Protocolo cerrado (RECHAZADO o ARCHIVADO_VENCIMIENTO): anteriores `COMPLETADA`, la etapa donde
  *   se detuvo `CERRADA`, posteriores `NO_APLICA`.
- * - En otro caso, RENOVACION es `unavailable` y las demás: anteriores `COMPLETADA`,
- *   actual `EN_CURSO`, posteriores `PENDIENTE`.
+ * - En otro caso: anteriores `COMPLETADA`, actual `EN_CURSO`, posteriores `PENDIENTE`.
+ *   (F06 quitó SEGUIMIENTO de las etapas «no disponibles» y F07-T01, D3, quitó RENOVACION.)
  */
 export function deriveStageStates(
   current: Stage | null,
@@ -86,8 +83,6 @@ export function deriveStageStates(
       states[stage.code] = determinedStageState(
         stage.order < current.order ? 'COMPLETADA' : stage.order === current.order ? 'CERRADA' : 'NO_APLICA',
       );
-    } else if (UNAVAILABLE_STAGE_CODES.includes(stage.code)) {
-      states[stage.code] = unavailableStageState();
     } else {
       states[stage.code] = determinedStageState(
         stage.order < current.order ? 'COMPLETADA' : stage.order === current.order ? 'EN_CURSO' : 'PENDIENTE',
@@ -99,9 +94,10 @@ export function deriveStageStates(
 
 /**
  * Etapa posterior a la actual del protocolo (ep2c §3.8, 24/11/2026): aún no se puede abrir.
- * Es `PENDIENTE`, o `unavailable` cuando además es RENOVACION antes de llegar a ella.
- * Sin etapa del backend no se bloquea nada; las etapas completadas, las cerradas, las que no aplican
- * y la actual no se bloquean.
+ * Es `PENDIENTE` o `unavailable`. Sin etapa del backend no se bloquea nada; las etapas completadas,
+ * las cerradas, las que no aplican y la actual no se bloquean.
+ * Excepción (F07-T01, D2/D3): RENOVACION se abre cuando la etapa actual es SEGUIMIENTO; el backend
+ * decide con sus 409 si la solicitud procede.
  */
 export function isStageNotReached(
   current: Stage | null,
@@ -109,6 +105,7 @@ export function isStageNotReached(
   stage: Stage,
 ): boolean {
   if (!current || stage.order <= current.order) return false;
+  if (stage.code === 'RENOVACION' && current.code === 'SEGUIMIENTO') return false;
   if (state?.kind === 'unavailable') return true;
   return state?.kind === 'determined' && state.status === 'PENDIENTE';
 }
