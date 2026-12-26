@@ -331,4 +331,61 @@ describe('ParametrosSistemaPage', () => {
     expect(el.querySelector('[role="dialog"]')).toBeNull();
     expect(actualizarSpy).not.toHaveBeenCalled();
   });
+
+  describe('T14d-4: dos pasos con busy y cuerpo estándar (spec-ui F00 §11 D20, D21, D22)', () => {
+    const abrirYPasarAConfirmar = (): void => {
+      crear();
+      (
+        el.querySelector(
+          '[data-clave="plazo_subsanacion_documental_dias"] .param-card__editar',
+        ) as HTMLButtonElement
+      ).click();
+      fixture.detectChanges();
+      const inputEl = el.querySelector('#param-valor-input') as HTMLInputElement;
+      inputEl.value = '25';
+      inputEl.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      (el.querySelector('.dialog__button--primary') as HTMLButtonElement).click();
+      fixture.detectChanges();
+    };
+
+    it('el paso «confirmar» usa app-confirmation-body: la pregunta A→B y el alcance como par', () => {
+      abrirYPasarAConfirmar();
+
+      const cuerpo = el.querySelector('[role="dialog"] app-confirmation-body') as HTMLElement;
+      expect(cuerpo).not.toBeNull();
+      expect(cuerpo.querySelector('.confirmation-body__consequence')!.textContent!.trim()).toBe(
+        '¿Cambiar Plazo para subsanar documentación incompleta de 15 a 25?',
+      );
+      const pares = Array.from(cuerpo.querySelectorAll('.confirmation-body__pair')).map((d) =>
+        d.textContent!.replace(/\s+/g, ' ').trim(),
+      );
+      expect(pares).toEqual(['Alcance Afecta solo lo que se calcule después']);
+    });
+
+    it('mientras guarda: aria-busy, los dos botones deshabilitados y «Guardando…»; un segundo clic no repite el PUT', () => {
+      const respuesta = new Subject<ActualizarParametroResultado>();
+      actualizarSpy.and.returnValue(respuesta);
+      abrirYPasarAConfirmar();
+
+      const dialogo = el.querySelector('[role="dialog"]') as HTMLElement;
+      expect(dialogo.hasAttribute('aria-busy')).toBeFalse();
+
+      const principal = el.querySelector('.dialog__button--primary') as HTMLButtonElement;
+      principal.click();
+      fixture.detectChanges();
+
+      expect(dialogo.getAttribute('aria-busy')).toBe('true');
+      const botones = Array.from(
+        el.querySelectorAll<HTMLButtonElement>('[role="dialog"] .dialog__button'),
+      );
+      expect(botones.every((b) => b.disabled)).toBeTrue();
+      expect(principal.textContent!.trim()).toBe('Guardando…');
+
+      dialogo.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      expect(el.querySelector('[role="dialog"]')).not.toBeNull();
+      expect(actualizarSpy).toHaveBeenCalledTimes(1);
+    });
+  });
 });

@@ -9,6 +9,8 @@ import {
   signal,
 } from '@angular/core';
 import { DialogComponent } from '@shared/ui/dialog/dialog.component';
+import { ConfirmationBodyComponent } from '@shared/ui/confirmation/confirmation-body.component';
+import { ConfirmationSummaryItem } from '@shared/ui/confirmation/confirmation.types';
 import {
   ActualizarParametroResultado,
   ParametroSistema,
@@ -44,7 +46,7 @@ function extraerMensajeServidor(err: unknown): string {
   selector: 'app-editar-parametro-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DialogComponent],
+  imports: [DialogComponent, ConfirmationBodyComponent],
   template: `
     <app-dialog
       [open]="abierto()"
@@ -52,6 +54,8 @@ function extraerMensajeServidor(err: unknown): string {
       [confirmLabel]="etiquetaConfirmar()"
       cancelLabel="Cancelar"
       [confirmDisabled]="confirmarDeshabilitado()"
+      [busy]="guardando()"
+      busyLabel="Guardando…"
       (confirmed)="alConfirmar()"
       (closed)="alCerrar()"
     >
@@ -87,10 +91,7 @@ function extraerMensajeServidor(err: unknown): string {
           </div>
         } @else {
           <div class="dlg-cuerpo">
-            <p class="dlg-confirmacion">
-              ¿Cambiar {{ nombre() }} de {{ p.valor }} a {{ valorEntero() }}?
-            </p>
-            <p class="dlg-alcance">{{ alcance() }}</p>
+            <app-confirmation-body [consequence]="textoConfirmacion()" [summary]="resumen()" />
             @if (errorServidor(); as err) {
               <p class="dlg-error" role="alert">{{ err }}</p>
             }
@@ -142,15 +143,22 @@ export class EditarParametroDialogComponent {
     return n >= p.minimo && n <= p.maximo;
   });
 
-  readonly etiquetaConfirmar = computed(() => {
-    if (this.paso() === 'editar') return 'Aceptar';
-    return this.guardando() ? 'Guardando…' : 'Confirmar';
+  readonly etiquetaConfirmar = computed(() => (this.paso() === 'editar' ? 'Aceptar' : 'Confirmar'));
+
+  /** Solo el formulario inválido; el envío en curso lo muestra `busy` (spec-ui F00 §11 D20, D22). */
+  readonly confirmarDeshabilitado = computed(
+    () => this.paso() === 'editar' && !this.valorValido(),
+  );
+
+  /** Paso «confirmar» con el cuerpo estándar (D21, D22): la pregunta A→B y el alcance como par. */
+  readonly textoConfirmacion = computed(() => {
+    const p = this.parametro();
+    return p ? `¿Cambiar ${this.nombre()} de ${p.valor} a ${this.valorEntero()}?` : '';
   });
 
-  readonly confirmarDeshabilitado = computed(() => {
-    if (this.guardando()) return true;
-    return this.paso() === 'editar' && !this.valorValido();
-  });
+  readonly resumen = computed<ConfirmationSummaryItem[]>(() => [
+    { label: 'Alcance', value: this.alcance() },
+  ]);
 
   constructor() {
     effect(() => {

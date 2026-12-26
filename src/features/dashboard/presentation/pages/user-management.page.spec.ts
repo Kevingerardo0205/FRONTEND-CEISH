@@ -17,6 +17,7 @@ import {
 import { IUserAdminRepositoryPort } from '@domain/ports/user-admin-repository.port';
 import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { GetSecurityCatalogUseCase } from '../../../security/application/security.use-cases';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import { UserManagementPage } from './user-management.page';
 
 describe('UserManagementPage', () => {
@@ -236,22 +237,56 @@ describe('UserManagementPage', () => {
     );
   });
 
-  it('debe abrir el diálogo de confirmación para revocar el acceso del usuario', () => {
-    const dialogRefSpy = {
-      afterClosed: () => of(true),
-    };
-    mockDialog.open.and.returnValue(dialogRefSpy as any);
-    mockDeleteUser.execute.and.returnValue(of(undefined));
+  describe('T14d-4: revocar el acceso pasa por ConfirmationService (spec-ui §11 D17, D21 fila R)', () => {
+    it('abre la confirmación «peligro» con Nombre y Roles, sin revocar todavía', () => {
+      mockDeleteUser.execute.and.returnValue(of(undefined));
+      const confirmation = TestBed.inject(ConfirmationService);
 
-    component.onDelete(mockUsers[0]);
+      component.onDelete(mockUsers[0]);
 
-    expect(mockDialog.open).toHaveBeenCalled();
-    expect(mockDeleteUser.execute).toHaveBeenCalledWith('1');
-    expect(mockSnackBar.open).toHaveBeenCalledWith(
-      jasmine.stringMatching(/Acceso revocado/),
-      'Cerrar',
-      jasmine.any(Object),
-    );
+      const abierta = confirmation.current();
+      expect(abierta).not.toBeNull();
+      expect(abierta!.kind).toBe('peligro');
+      expect(abierta!.heading).toBe('Revocar el acceso');
+      expect(abierta!.consequence).toBe('La persona ya no podrá ingresar al sistema.');
+      expect(abierta!.confirmLabel).toBe('Revocar acceso');
+      expect(abierta!.summary).toEqual([
+        { label: 'Nombre', value: 'Dra. María López' },
+        { label: 'Roles', value: ['SECRETARIA'] },
+      ]);
+      expect(mockDialog.open).not.toHaveBeenCalled();
+      expect(mockDeleteUser.execute).not.toHaveBeenCalled();
+    });
+
+    it('Revocar acceso: revoca, avisa y recarga la lista', () => {
+      mockDeleteUser.execute.and.returnValue(of(undefined));
+      const confirmation = TestBed.inject(ConfirmationService);
+      mockGetUsers.execute.calls.reset();
+
+      component.onDelete(mockUsers[0]);
+      confirmation.accept();
+
+      expect(mockDeleteUser.execute).toHaveBeenCalledOnceWith('1');
+      expect(mockSnackBar.open).toHaveBeenCalledWith(
+        jasmine.stringMatching(/Acceso revocado/),
+        'Cerrar',
+        jasmine.any(Object),
+      );
+      expect(mockGetUsers.execute).toHaveBeenCalled();
+      expect(confirmation.current()).toBeNull();
+    });
+
+    it('Mantener (cancelar) no revoca nada', () => {
+      mockDeleteUser.execute.and.returnValue(of(undefined));
+      const confirmation = TestBed.inject(ConfirmationService);
+
+      component.onDelete(mockUsers[0]);
+      confirmation.cancel();
+
+      expect(confirmation.current()).toBeNull();
+      expect(mockDeleteUser.execute).not.toHaveBeenCalled();
+      expect(mockSnackBar.open).not.toHaveBeenCalled();
+    });
   });
 
   it('debe abrir ExtendRoleDialogComponent y prorrogar la suplencia temporal', () => {

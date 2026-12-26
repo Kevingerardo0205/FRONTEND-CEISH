@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DialogComponent } from '@shared/ui/dialog/dialog.component';
+import { ConfirmationBodyComponent } from '@shared/ui/confirmation/confirmation-body.component';
+import { ConfirmationSummaryItem } from '@shared/ui/confirmation/confirmation.types';
 import { labelTipoHito } from '@domain/value-objects/tipo-hito.vo';
 import { HitoSeguimiento } from '../../domain/entities/agenda-protocolo.entity';
 import { OtorgarProrrogaRequest } from '../../domain/ports/IAgendaFollowUpPort';
@@ -49,7 +51,7 @@ function extraerMensajeServidor(err: unknown): string {
   selector: 'app-otorgar-prorroga-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DialogComponent],
+  imports: [DialogComponent, ConfirmationBodyComponent],
   template: `
     <app-dialog
       [open]="abierto()"
@@ -57,6 +59,8 @@ function extraerMensajeServidor(err: unknown): string {
       [confirmLabel]="etiquetaConfirmar()"
       cancelLabel="Cancelar"
       [confirmDisabled]="confirmarDeshabilitado()"
+      [busy]="guardando()"
+      busyLabel="Guardando…"
       (confirmed)="alConfirmar()"
       (closed)="alCerrar()"
     >
@@ -97,16 +101,7 @@ function extraerMensajeServidor(err: unknown): string {
           </div>
         } @else {
           <div class="dlg-cuerpo">
-            <p class="dlg-confirmacion">
-              @if (diasEntero(); as dias) {
-                ¿Otorgar una prórroga de {{ dias }} día{{ dias === 1 ? '' : 's' }} para {{ labelTipoHito(h.tipoHito) }}?
-              } @else {
-                ¿Otorgar una prórroga para {{ labelTipoHito(h.tipoHito) }}?
-              }
-            </p>
-            @if (motivoTexto().trim(); as motivo) {
-              <p class="dlg-alcance">Motivo: {{ motivo }}</p>
-            }
+            <app-confirmation-body [consequence]="textoConfirmacion()" [summary]="resumen()" />
             @if (errorServidor(); as err) {
               <p class="dlg-error" role="alert">{{ err }}</p>
             }
@@ -122,8 +117,6 @@ function extraerMensajeServidor(err: unknown): string {
     .dlg-campo label { font-size: 0.875rem; font-weight: 500; }
     .dlg-campo input, .dlg-campo textarea { padding: 0.5rem; border: 1px solid var(--c-border, #d1d5db); border-radius: var(--radius-sm, 0.25rem); font: inherit; }
     .dlg-ayuda { font-size: 0.8125rem; color: var(--c-text-2, #666); }
-    .dlg-confirmacion { margin: 0; font-size: 0.9375rem; font-weight: 500; }
-    .dlg-alcance { margin: 0; font-size: 0.875rem; color: var(--c-text-2, #666); }
     .dlg-error { margin: 0; font-size: 0.875rem; color: var(--c-error-text, #991b1b); }
   `],
 })
@@ -158,15 +151,27 @@ export class OtorgarProrrogaDialogComponent {
     return this.diasEntero() !== null;
   });
 
-  readonly etiquetaConfirmar = computed(() => {
-    if (this.paso() === 'editar') return 'Aceptar';
-    return this.guardando() ? 'Guardando…' : 'Confirmar';
+  readonly etiquetaConfirmar = computed(() => (this.paso() === 'editar' ? 'Aceptar' : 'Confirmar'));
+
+  /** Solo el formulario inválido; el envío en curso lo muestra `busy` (spec-ui F00 §11 D20, D22). */
+  readonly confirmarDeshabilitado = computed(
+    () => this.paso() === 'editar' && !this.diasValido(),
+  );
+
+  /** Paso «confirmar» con el cuerpo estándar (D21, D22): la pregunta y el motivo como par. */
+  readonly textoConfirmacion = computed(() => {
+    const h = this.hito();
+    if (!h) return '';
+    const hito = labelTipoHito(h.tipoHito);
+    const dias = this.diasEntero();
+    return dias !== null
+      ? `¿Otorgar una prórroga de ${dias} día${dias === 1 ? '' : 's'} para ${hito}?`
+      : `¿Otorgar una prórroga para ${hito}?`;
   });
 
-  readonly confirmarDeshabilitado = computed(() => {
-    if (this.guardando()) return true;
-    return this.paso() === 'editar' && !this.diasValido();
-  });
+  readonly resumen = computed<ConfirmationSummaryItem[]>(() => [
+    { label: 'Motivo', value: this.motivoTexto() },
+  ]);
 
   constructor() {
     effect(() => {
