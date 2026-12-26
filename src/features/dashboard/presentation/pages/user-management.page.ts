@@ -18,7 +18,7 @@ import {
   SendConfirmationEmailUseCase,
 } from '@features/dashboard/use-cases';
 import { UserAdmin, UserRoleItem } from '@domain/entities/user-admin.entity';
-import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import { ExtendRoleDialogComponent } from '../components/extend-role-dialog/extend-role-dialog.component';
 import { SuspendRoleDialogComponent } from '../components/suspend-role-dialog/suspend-role-dialog.component';
 
@@ -143,6 +143,7 @@ export class UserManagementPage implements OnInit {
   );
   private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
+  private confirmation = inject(ConfirmationService);
 
   users = signal<UserAdmin[]>([]);
   selectedUser = signal<UserAdmin | null>(null);
@@ -232,27 +233,30 @@ export class UserManagementPage implements OnInit {
     this.scrollToForm();
   }
 
+  /** Revocar el acceso: irreversible, variante `peligro` (spec-ui F00 §11 D17, D21 fila R). */
   onDelete(user: UserAdmin) {
-    const dialogRef = this.dialog.open(ConfirmDialogComponent, {
-      width: '400px',
-      data: {
-        title: 'Revocar Acceso',
-        message: `¿Está seguro de que desea revocar el acceso a ${user.nombre}? El profesional ya no podrá ingresar al sistema.`,
-        confirmText: 'Revocar Acceso',
-        cancelText: 'Mantener',
-        type: 'warn',
-        icon: 'person_remove',
-      },
-    });
-
-    dialogRef.afterClosed().subscribe((result) => {
-      if (result && user.id) {
-        this.deleteUseCase.execute(user.id).subscribe(() => {
-          this.snackBar.open('🚫 Acceso revocado correctamente', 'Cerrar', { duration: 4000 });
-          this.loadUsers();
-        });
-      }
-    });
+    const id = user.id;
+    if (!id) return;
+    const roles = user.userRoles?.length
+      ? user.userRoles.map((r) => r.name || r.code)
+      : (user.roles ?? []);
+    this.confirmation
+      .confirm({
+        kind: 'peligro',
+        heading: 'Revocar el acceso',
+        consequence: 'La persona ya no podrá ingresar al sistema.',
+        summary: [
+          { label: 'Nombre', value: user.nombre },
+          { label: 'Roles', value: roles },
+        ],
+        confirmLabel: 'Revocar acceso',
+        cancelLabel: 'Mantener',
+        action: () => this.deleteUseCase.execute(id),
+      })
+      .subscribe(() => {
+        this.snackBar.open('🚫 Acceso revocado correctamente', 'Cerrar', { duration: 4000 });
+        this.loadUsers();
+      });
   }
 
   onExtendRole(event: { user: UserAdmin; role: UserRoleItem }) {

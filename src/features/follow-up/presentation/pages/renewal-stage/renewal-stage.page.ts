@@ -13,6 +13,7 @@ import { Observable, Subscription, finalize, tap } from 'rxjs';
 
 import { ActiveRoleFacade } from '@features/shell/application/active-role.facade';
 import { NotificationService } from '@infrastructure/services/notification.service';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import { StatusChipComponent, StatusTone } from '@shared/ui/status-chip/status-chip.component';
 import {
   EmptyStateComponent,
@@ -200,6 +201,7 @@ export class RenewalStagePage implements OnInit {
   private readonly solicitarUseCase = inject(SolicitarRenovacionUseCase);
   private readonly activeRoleFacade = inject(ActiveRoleFacade);
   private readonly notifications = inject(NotificationService);
+  private readonly confirmation = inject(ConfirmationService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected protocolId = '';
@@ -271,11 +273,23 @@ export class RenewalStagePage implements OnInit {
     const archivo = this.archivo();
     if (!archivo || this.enviando()) return;
     this.errorEnvio.set(null);
-    this.enviando.set(true);
-    this.progreso.set(0);
 
-    this.solicitarUseCase
-      .execute(this.protocolId, archivo)
+    // F00 T14d (spec-ui §11 D17 fila 4). La pantalla no tiene el código del protocolo: el resumen
+    // lleva solo el archivo (D21: no se pide al backend).
+    this.confirmation
+      .confirm({
+        kind: 'envio',
+        heading: 'Solicitar la renovación',
+        consequence:
+          'La Secretaría recibirá la solicitud de renovación (Anexo 25). Después del envío no podrá retirarla ni cambiar el archivo.',
+        summary: [{ label: 'Archivo', value: archivo.name }],
+        confirmLabel: 'Enviar solicitud',
+        action: () => {
+          this.enviando.set(true);
+          this.progreso.set(0);
+          return this.solicitarUseCase.execute(this.protocolId, archivo);
+        },
+      })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (evento) => {

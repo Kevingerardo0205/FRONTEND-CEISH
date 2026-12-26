@@ -33,6 +33,7 @@ import { isReceptionClosed } from '../../../domain/workspace-status';
 import { ProtocoloService } from '@features/investigador/application/services/protocolo.service';
 import { apiErrorStatus, extractApiErrorMessage } from '@shared/utils/api-error-message.util';
 import { resolveEstado } from '@shared/utils/estado.resolver';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import { ProtocolStatusLabelPipe } from '@shared/pipes/protocol-status-label.pipe';
 import { ProtocolStatusClassPipe } from '@shared/pipes/protocol-status-class.pipe';
 
@@ -1000,6 +1001,7 @@ export class ProtocolValidationDetailPage implements OnInit {
   private s3StorageService = inject(S3StorageService);
   private activeRoleFacade = inject(ActiveRoleFacade);
   private protocoloService = inject(ProtocoloService);
+  private confirmation = inject(ConfirmationService);
 
   // Workspace integration
   private workspaceService = inject(ProtocolWorkspaceService, { optional: true });
@@ -1237,9 +1239,27 @@ export class ProtocolValidationDetailPage implements OnInit {
       return;
     }
 
-    this.isProcessing = true;
-
-    this.finalizeValidation.execute(this.protocolId).subscribe({
+    // F00 T14d (spec-ui §11 D17 fila 6): el código CEISH se genera al confirmar.
+    this.confirmation
+      .confirm({
+        kind: 'decision',
+        heading: 'Finalizar la revisión de documentos',
+        consequence:
+          'Se generará el código CEISH del protocolo y la recepción quedará cerrada.',
+        summary: [
+          { label: 'Título', value: this.header()?.title },
+          {
+            label: 'Documentos aprobados',
+            value: `${this.validatedCount()} de ${this.checklistLength()}`,
+          },
+        ],
+        confirmLabel: 'Finalizar revisión',
+        action: () => {
+          this.isProcessing = true;
+          return this.finalizeValidation.execute(this.protocolId);
+        },
+      })
+      .subscribe({
       next: (res) => {
         this.isProcessing = false;
         this.reloadAfterFinalize();
@@ -1411,8 +1431,24 @@ export class ProtocolValidationDetailPage implements OnInit {
   }
 
   onSubmitSubsanacion() {
-    this.isProcessing = true;
-    this.protocoloService.finalizarProtocolo(Number(this.protocolId)).subscribe({
+    // F00 T14d (spec-ui §11 D17 fila 2).
+    this.confirmation
+      .confirm({
+        kind: 'envio',
+        heading: 'Reenviar la subsanación',
+        consequence:
+          'La Secretaría recibirá los documentos corregidos. Después del envío no podrá cambiarlos.',
+        summary: [
+          { label: 'Código', value: this.header()?.ceishCode },
+          { label: 'Título', value: this.header()?.title },
+        ],
+        confirmLabel: 'Reenviar',
+        action: () => {
+          this.isProcessing = true;
+          return this.protocoloService.finalizarProtocolo(Number(this.protocolId));
+        },
+      })
+      .subscribe({
       next: () => {
         this.isProcessing = false;
         this.snackBar.open('✅ Subsanación enviada exitosamente para revisión.', 'Entendido', {

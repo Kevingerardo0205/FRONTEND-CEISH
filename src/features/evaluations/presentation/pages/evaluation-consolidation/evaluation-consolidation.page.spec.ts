@@ -15,6 +15,8 @@ import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import { ConvocatoriaContexto } from '@domain/entities/resolucion-contexto.entity';
 import { ProtocolEntity } from '@domain/entities/protocol.entity';
+import { ResolutionEntity } from '@domain/entities/resolution.entity';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 
 describe('EvaluationConsolidationPage: permisos de emisión', () => {
   let fixture: ComponentFixture<EvaluationConsolidationPage>;
@@ -44,7 +46,9 @@ describe('EvaluationConsolidationPage: permisos de emisión', () => {
       'LoadProtocolByIdUseCase',
       ['execute'],
     );
-    mockLoadProtocol.execute.and.returnValue(of({ id: '1' } as unknown as ProtocolEntity));
+    mockLoadProtocol.execute.and.returnValue(
+      of({ id: '1', code: 'CEISH-PRUEBA-001' } as unknown as ProtocolEntity),
+    );
 
     mockEmit = jasmine.createSpyObj<EmitConsolidatedResolutionUseCase>(
       'EmitConsolidatedResolutionUseCase',
@@ -102,6 +106,7 @@ describe('EvaluationConsolidationPage: permisos de emisión', () => {
     mockEmit.execute.and.returnValue(throwError(() => ({ status: 403 })));
 
     component.onEmitResolution();
+    TestBed.inject(ConfirmationService).accept();
 
     expect(openSpy).toHaveBeenCalledWith(
       'No cuenta con permiso para emitir resoluciones. Si lo necesita, comuníquese con la Secretaría.',
@@ -124,6 +129,60 @@ describe('EvaluationConsolidationPage: permisos de emisión', () => {
       'Cerrar',
       jasmine.any(Object),
     );
+  });
+
+  describe('confirmación de la emisión (F00 T14d, spec-ui §11 D17 fila 10)', () => {
+    function prepararEmision(): void {
+      createPage();
+      component.form.patchValue({ observations: 'Observaciones de prueba' });
+      component.selectedFile.set(new File(['%PDF-1.4'], 'carta.pdf', { type: 'application/pdf' }));
+      mockEmit.execute.and.returnValue(of({} as ResolutionEntity));
+    }
+
+    it('«Firmar y Notificar» abre la confirmación «decision» con código y archivo, sin emitir', () => {
+      prepararEmision();
+
+      component.onEmitResolution();
+
+      expect(TestBed.inject(ConfirmationService).current()).toEqual(
+        jasmine.objectContaining({
+          kind: 'decision',
+          heading: 'Emitir la resolución',
+          consequence:
+            'La resolución quedará emitida con el resultado consolidado y no se podrá modificar.',
+          confirmLabel: 'Emitir resolución',
+          summary: [
+            { label: 'Código', value: 'CEISH-PRUEBA-001' },
+            { label: 'Archivo', value: 'carta.pdf' },
+          ],
+        }),
+      );
+      expect(mockEmit.execute).not.toHaveBeenCalled();
+      expect(component.isSubmitting()).toBeFalse();
+      TestBed.inject(ConfirmationService).cancel();
+    });
+
+    it('Cancelar no emite y deja la carta elegida', () => {
+      prepararEmision();
+
+      component.onEmitResolution();
+      TestBed.inject(ConfirmationService).cancel();
+
+      expect(mockEmit.execute).not.toHaveBeenCalled();
+      expect(component.isSubmitting()).toBeFalse();
+      expect(component.selectedFile()?.name).toBe('carta.pdf');
+    });
+
+    it('Emitir resolución llama una vez al caso de uso con el formulario y la carta', () => {
+      prepararEmision();
+
+      component.onEmitResolution();
+      TestBed.inject(ConfirmationService).accept();
+
+      expect(mockEmit.execute).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ protocolId: 1, observations: 'Observaciones de prueba' }),
+      );
+    });
   });
 
   it('el título de la pantalla no lleva rótulo de anexo (Anexo 12 no aplica a la sesión)', () => {

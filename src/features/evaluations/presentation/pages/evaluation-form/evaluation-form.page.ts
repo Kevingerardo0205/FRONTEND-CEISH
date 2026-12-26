@@ -27,6 +27,15 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ProtocolCodePipe } from '@shared/pipes/protocol-code.pipe';
 import { FileUploaderComponent } from '@shared/components/file-uploader/file-uploader.component';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
+
+/** Texto del dictamen en la confirmación del envío (F00 T14d); los mismos textos del formulario. */
+const DICTAMEN_LABEL: Readonly<Record<string, string>> = {
+  APROBADO: 'Aprobado',
+  PENDIENTE_SUBSANACION: 'Pendiente Subsanación',
+  APROBADO_CON_OBSERVACIONES: 'Aprobado con observaciones',
+  RECHAZADO: 'Rechazado',
+};
 import { SubmitEvaluationUseCase } from '../../../application/submit-evaluation.use-case';
 import { GetMyAssignmentsUseCase } from '../../../application/get-my-assignments.use-case';
 import { GetEvaluationChecklistDetailsUseCase } from '../../../application/get-evaluation-checklist-details.use-case';
@@ -1399,6 +1408,7 @@ export class EvaluationFormPage implements OnInit {
   private downloadEvalDoc = inject(DownloadEvaluationDocumentUseCase);
   private submitEvaluationUC = inject(SubmitEvaluationUseCase);
   private destroyRef = inject(DestroyRef);
+  private confirmation = inject(ConfirmationService);
   private s3StorageService = inject(S3StorageService);
 
   evaluationId = '';
@@ -1962,7 +1972,6 @@ export class EvaluationFormPage implements OnInit {
 
   onSubmit() {
     if (!this.canSubmit()) return;
-    this.isSubmitting.set(true);
 
     const formVal = this.evaluationForm.value;
     const isAnexo9 = this.currentAnexo()?.id === 'anexo9';
@@ -2059,14 +2068,28 @@ export class EvaluationFormPage implements OnInit {
         )
       : of(null);
 
-    upload$
-      .pipe(
-        switchMap((path) => {
-          if (path) payload.reportPath = path;
-          return this.submitEvaluationUC.execute(payload as unknown as SubmitEvaluationPayload);
-        }),
-        takeUntilDestroyed(this.destroyRef),
-      )
+    // F00 T14d (spec-ui §11 D17 fila 12).
+    this.confirmation
+      .confirm({
+        kind: 'envio',
+        heading: 'Enviar el dictamen final',
+        consequence: 'Su dictamen quedará enviado y ya no podrá editarlo.',
+        summary: [
+          { label: 'Código', value: this.protocolInfo()?.code },
+          { label: 'Dictamen', value: DICTAMEN_LABEL[globalResult] ?? null },
+        ],
+        confirmLabel: 'Enviar dictamen',
+        action: () => {
+          this.isSubmitting.set(true);
+          return upload$.pipe(
+            switchMap((path) => {
+              if (path) payload.reportPath = path;
+              return this.submitEvaluationUC.execute(payload as unknown as SubmitEvaluationPayload);
+            }),
+          );
+        },
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
           this.snackBar.open('✅ Evaluación enviada con éxito.', 'Cerrar', { duration: 5000 });

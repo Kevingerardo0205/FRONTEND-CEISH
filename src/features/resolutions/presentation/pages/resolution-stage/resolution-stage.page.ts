@@ -9,6 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable } from 'rxjs';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { ActiveRoleFacade } from '@features/shell/application/active-role.facade';
@@ -27,9 +28,11 @@ import {
 } from '@domain/entities/resolucion-contexto.entity';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import { mensajeDeErrorResolucion } from '@infrastructure/mappers/resolucion-contexto.mapper';
-import { DialogComponent } from '@shared/ui/dialog/dialog.component';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
+import { ConfirmationSummaryItem } from '@shared/ui/confirmation/confirmation.types';
 import { apiErrorStatus } from '@shared/utils/api-error-message.util';
 import {
+  MENSAJE_MOTIVO_REEMPLAZO,
   SubirCartaFirmadaUseCase,
   validarArchivoCarta,
   validarSolicitudesCarta,
@@ -64,6 +67,12 @@ export const TEXTO_REUNION_FUTURA = 'La reunión de esta convocatoria aún no se
 export const TEXTO_REEMPLAZO_NO_DISPONIBLE = 'El reemplazo de esta carta aún no está disponible.';
 export const TEXTO_CONFIRMACION =
   'Al registrar se crea una nueva versión del protocolo para su subsanación. Por ahora esta carta no se podrá reemplazar.';
+/** F00 T14d (spec-ui §11 D21 fila 9b): carta sin solicitudes y sin carta vigente. */
+export const TEXTO_CONFIRMACION_PRIMERA_CARTA =
+  'La carta quedará como versión oficial y el investigador verá el resultado del pleno desde este momento. Para corregirla después hará falta un reemplazo con motivo, que queda en el historial.';
+/** F00 T14d (spec-ui §11 D21 fila 9c): carta sin solicitudes que reemplaza a la vigente. */
+export const TEXTO_CONFIRMACION_REEMPLAZO =
+  'Esta carta pasará a ser la versión oficial. La carta vigente quedará en el historial como reemplazada, con el motivo que escribió.';
 export const TEXTO_ERROR_OPCIONES = 'No se pudieron cargar los documentos que se pueden solicitar.';
 /** TSK-016-SG03c: aviso cuando falta o es inválida la duración del proyecto con APROBADO_DEFINITIVO. */
 export const AVISO_DURACION_REQUERIDA = 'Ingrese la duración del proyecto en meses (entre 3 y 120).';
@@ -86,12 +95,6 @@ interface Aviso {
 }
 
 /** Carta «aprobado con condición» a la espera de que la Secretaría confirme. */
-interface Confirmacion {
-  convocatoria: ConvocatoriaContexto;
-  archivo: string;
-  resumen: { titulo: string; nombres: string[] }[];
-}
-
 /** Ante 409, red o 500 el estado del trámite pudo cambiar: conviene volver a leer el contexto. */
 function convieneRecargar(error: unknown): boolean {
   const causa =
@@ -109,7 +112,7 @@ function convieneRecargar(error: unknown): boolean {
 @Component({
   selector: 'app-resolution-stage',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, DialogComponent, SolicitudesCartaComponent],
+  imports: [CommonModule, ReactiveFormsModule, SolicitudesCartaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="resolucion-etapa" data-stage="RESOLUCION">
@@ -302,30 +305,6 @@ function convieneRecargar(error: unknown): boolean {
                 <p [attr.role]="a.tipo === 'error' ? 'alert' : 'status'" class="resolucion-etapa__aviso">{{ a.texto }}</p>
               }
 
-              <app-dialog
-                heading="Confirmar registro de la carta"
-                confirmLabel="Registrar carta"
-                [open]="confirmacion() !== null"
-                (closed)="cancelarRegistro()"
-                (confirmed)="confirmarRegistro()"
-              >
-                @if (confirmacion(); as pendiente) {
-                  <p>
-                    Anexo: <strong>{{ pendiente.convocatoria.anexoEsperado }}</strong> · Archivo: {{ pendiente.archivo }}
-                  </p>
-                  <div data-testid="resumen-solicitudes">
-                    @for (grupo of pendiente.resumen; track grupo.titulo) {
-                      <p><strong>{{ grupo.titulo }}</strong></p>
-                      <ul>
-                        @for (nombre of grupo.nombres; track $index) {
-                          <li>{{ nombre }}</li>
-                        }
-                      </ul>
-                    }
-                  </div>
-                  <p>{{ textoConfirmacion }}</p>
-                }
-              </app-dialog>
             </article>
 
             @if (puedeVerHistorial()) {
@@ -484,6 +463,7 @@ export class ResolutionStagePage implements OnInit {
   private readonly activeRole = inject(ActiveRoleFacade);
   private readonly subirUseCase = inject(SubirCartaFirmadaUseCase);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly confirmation = inject(ConfirmationService);
 
   readonly sinSesion = SIN_SESION_PLENO;
   readonly estado = signal<EstadoCarga>('cargando');
@@ -514,12 +494,10 @@ export class ResolutionStagePage implements OnInit {
   readonly opciones = signal<OpcionesSolicitud | null>(null);
   readonly estadoOpciones = signal<EstadoOpciones>('cargando');
   readonly mensajeOpciones = signal('');
-  readonly confirmacion = signal<Confirmacion | null>(null);
   /** Convocatoria-protocolo de la que son (o se están pidiendo) las opciones. */
   private opcionesDe = '';
 
   readonly textoReemplazoNoDisponible = TEXTO_REEMPLAZO_NO_DISPONIBLE;
-  readonly textoConfirmacion = TEXTO_CONFIRMACION;
 
   /** TSK-016-SG03c: duración del proyecto en meses (3–120) y frecuencia manual opcional (1–365). */
   readonly duracionTexto = signal('');
@@ -641,44 +619,62 @@ export class ResolutionStagePage implements OnInit {
       this.aviso.set({ tipo: 'error', texto: errorSolicitudes });
       return;
     }
-    if (exigeSolicitudes(c.resultado)) {
-      this.aviso.set(null);
-      this.confirmacion.set({ convocatoria: c, archivo: this.archivo.name, resumen: this.resumenSeleccion() });
+    const reemplazo = c.cartaVigente !== null;
+    if (reemplazo && this.motivoReemplazo.value.trim() === '') {
+      this.aviso.set({ tipo: 'error', texto: MENSAJE_MOTIVO_REEMPLAZO });
       return;
     }
-    this.registrar(c);
-  }
-
-  confirmarRegistro(): void {
-    const pendiente = this.confirmacion();
-    if (!pendiente) return;
-    this.confirmacion.set(null);
-    this.registrar(pendiente.convocatoria);
-  }
-
-  cancelarRegistro(): void {
-    this.confirmacion.set(null);
-  }
-
-  private registrar(c: ConvocatoriaContexto): void {
-    if (!this.archivo) return;
-    this.ocupado.set(true);
     this.aviso.set(null);
-    this.subirUseCase
-      .execute({
-        convocatoriaId: c.convocatoriaId,
-        convocatoriaProtocoloId: c.convocatoriaProtocoloId,
-        archivo: this.archivo,
-        hayCartaVigente: c.cartaVigente !== null,
-        motivoReemplazo: this.motivoReemplazo.value,
-        resultado: c.resultado,
-        solicitudes: this.seleccion(),
-        projectDurationMonths: c.resultado === 'APROBADO_DEFINITIVO' ? this.duracionMeses() : null,
-        followUpPeriodDays:
-          c.resultado === 'APROBADO_DEFINITIVO' && this.frecuenciaManual()
-            ? this.frecuenciaDias()
-            : null,
+    this.confirmarRegistro(c, this.archivo, reemplazo);
+  }
+
+  /**
+   * F00 T14d (spec-ui §11 D17 fila 9, D21 filas 9a, 9b y 9c): las dos ramas confirman antes de subir.
+   * La carta con solicitudes no admite reemplazo (`reemplazoNoDisponible`), así que 9a es siempre la
+   * primera carta.
+   */
+  private confirmarRegistro(c: ConvocatoriaContexto, archivo: File, reemplazo: boolean): void {
+    const conSolicitudes = exigeSolicitudes(c.resultado);
+    const resultado = c.resultado ? ETIQUETAS_RESULTADO[c.resultado] : null;
+    let summary: ConfirmationSummaryItem[];
+    let consequence: string;
+    if (conSolicitudes) {
+      consequence = TEXTO_CONFIRMACION;
+      summary = [
+        { label: 'Anexo', value: c.anexoEsperado },
+        { label: 'Archivo', value: archivo.name },
+        ...this.resumenSeleccion().map((g) => ({ label: g.titulo, value: g.nombres })),
+      ];
+    } else if (reemplazo) {
+      consequence = TEXTO_CONFIRMACION_REEMPLAZO;
+      summary = [
+        { label: 'Resultado', value: resultado },
+        { label: 'Anexo', value: c.anexoEsperado },
+        { label: 'Archivo', value: archivo.name },
+        { label: 'Motivo del reemplazo', value: this.motivoReemplazo.value.trim() },
+      ];
+    } else {
+      consequence = TEXTO_CONFIRMACION_PRIMERA_CARTA;
+      summary = [
+        { label: 'Resultado', value: resultado },
+        { label: 'Anexo', value: c.anexoEsperado },
+        { label: 'Archivo', value: archivo.name },
+      ];
+    }
+    const esReemplazo = reemplazo && !conSolicitudes;
+    this.confirmation
+      .confirm({
+        kind: 'decision',
+        heading: esReemplazo ? 'Reemplazar la carta firmada' : 'Registrar la carta firmada',
+        consequence,
+        summary,
+        confirmLabel: esReemplazo ? 'Reemplazar carta' : 'Registrar carta',
+        action: () => {
+          this.ocupado.set(true);
+          return this.registrar(c, archivo);
+        },
       })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.ocupado.set(false);
@@ -694,7 +690,24 @@ export class ResolutionStagePage implements OnInit {
       });
   }
 
-  private resumenSeleccion(): Confirmacion['resumen'] {
+  private registrar(c: ConvocatoriaContexto, archivo: File): Observable<void> {
+    return this.subirUseCase.execute({
+      convocatoriaId: c.convocatoriaId,
+      convocatoriaProtocoloId: c.convocatoriaProtocoloId,
+      archivo,
+      hayCartaVigente: c.cartaVigente !== null,
+      motivoReemplazo: this.motivoReemplazo.value,
+      resultado: c.resultado,
+      solicitudes: this.seleccion(),
+      projectDurationMonths: c.resultado === 'APROBADO_DEFINITIVO' ? this.duracionMeses() : null,
+      followUpPeriodDays:
+        c.resultado === 'APROBADO_DEFINITIVO' && this.frecuenciaManual()
+          ? this.frecuenciaDias()
+          : null,
+    });
+  }
+
+  private resumenSeleccion(): { titulo: string; nombres: string[] }[] {
     const nombres = (tipo: TipoSolicitud, opciones: OpcionSolicitud[]) =>
       opciones
         .filter((o) => this.seleccion().some((m) => m.tipo === tipo && m.id === o.id))
@@ -733,7 +746,6 @@ export class ResolutionStagePage implements OnInit {
     this.seleccion.set([]);
     this.opciones.set(null);
     this.opcionesDe = '';
-    this.confirmacion.set(null);
     this.duracionTexto.set('');
     this.frecuenciaManual.set(false);
     this.frecuenciaTexto.set('');

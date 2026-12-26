@@ -17,6 +17,7 @@ import { EmitResolutionEvent } from '../../components/resolution-form/resolution
 import { throwError } from 'rxjs';
 import { IResolucionContextoPort } from '@domain/ports/IResolucionContextoPort';
 import { ConvocatoriaContexto } from '@domain/entities/resolucion-contexto.entity';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 
 describe('ResolutionGeneratorPage', () => {
   let component: ResolutionGeneratorPage;
@@ -154,12 +155,60 @@ describe('ResolutionGeneratorPage', () => {
       },
       file: null,
     } as unknown as EmitResolutionEvent);
+    TestBed.inject(ConfirmationService).accept();
 
     expect(mockSnackBar.open).toHaveBeenCalledWith(
       'No cuenta con permiso para emitir resoluciones. Si lo necesita, comuníquese con la Secretaría.',
       'Cerrar',
       jasmine.any(Object),
     );
+  });
+
+  describe('confirmación de «Generar y enviar» (F00 T14d, spec-ui §11 D17 fila 11)', () => {
+    const evento = {
+      formValue: {
+        resolutionTypeId: 2,
+        validityYears: 1,
+        followUpPeriodDays: 180,
+        observations: 'x',
+        majorObservations: '',
+        minorObservations: '',
+        correctionProcedure: '',
+      },
+      file: null,
+    } as unknown as EmitResolutionEvent;
+
+    it('abre la confirmación «envio» con código y tipo de resolución, sin generar', () => {
+      component.onSelectProtocol(mockProtocols[0]);
+
+      component.onGenerate(evento);
+
+      expect(TestBed.inject(ConfirmationService).current()).toEqual(
+        jasmine.objectContaining({
+          kind: 'envio',
+          heading: 'Generar y enviar la resolución',
+          consequence: 'Se generará la resolución oficial y se enviará. El envío no se puede retirar.',
+          confirmLabel: 'Generar y enviar',
+          summary: [
+            { label: 'Código', value: 'PRT-2026-001' },
+            { label: 'Tipo de resolución', value: 'Aprobado con Observaciones' },
+          ],
+        }),
+      );
+      expect(mockGenerateResolution.execute).not.toHaveBeenCalled();
+      expect(component.isSubmitting()).toBeFalse();
+      TestBed.inject(ConfirmationService).cancel();
+    });
+
+    it('Cancelar no genera nada', () => {
+      component.onSelectProtocol(mockProtocols[0]);
+
+      component.onGenerate(evento);
+      TestBed.inject(ConfirmationService).cancel();
+
+      expect(mockGenerateResolution.execute).not.toHaveBeenCalled();
+      expect(component.isSubmitting()).toBeFalse();
+    });
   });
 
   it('should format profile labels correctly', () => {

@@ -28,6 +28,7 @@ import {
   toAssignedEvaluators,
 } from '@domain/entities/peer-assignment-composition';
 import { PageHeaderComponent } from '@shared/ui/page-header/page-header.component';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import { ErrorStateComponent, LoadingStateComponent } from '@shared/ui/states/states.component';
 import { apiErrorStatus, extractApiErrorMessage } from '@shared/utils/api-error-message.util';
 import { AssignPeerEvaluatorsUseCase } from '../../../application/assign-peer-evaluators.use-case';
@@ -80,6 +81,12 @@ const PROTOCOL_NOT_FOUND = Symbol('protocol-not-found');
  * Formulario de asignación de la Presidenta (F03 D3 a D7): tipo de revisión primero, después las
  * personas; envía el cuerpo de N52 y muestra tal cual los 400 y 409 del backend.
  */
+/** Las mismas etiquetas que los radios del formulario. */
+const REVIEW_TYPE_LABELS: Record<AssignmentReviewType, string> = {
+  EXPEDITA: 'Expedita',
+  PLENO: 'En pleno',
+};
+
 @Component({
   selector: 'app-peer-assignment-form-page',
   standalone: true,
@@ -91,6 +98,7 @@ const PROTOCOL_NOT_FOUND = Symbol('protocol-not-found');
 export class PeerAssignmentFormPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly confirmation = inject(ConfirmationService);
   private readonly loadProtocol = inject(LoadAssignmentProtocolUseCase);
   private readonly loadMembers = inject(LoadAssignmentMembersUseCase);
   private readonly assign = inject(AssignPeerEvaluatorsUseCase);
@@ -351,17 +359,43 @@ export class PeerAssignmentFormPage implements OnInit {
     const type = this.reviewType();
     if (this.blockReason() !== null || this.sending() || type === null) return;
     const selections = this.selections();
-    this.sending.set(true);
-    this.submitError.set(null);
-    this.submittedNames.set(
-      new Map(
-        selections.flatMap((s) =>
-          s.evaluatorId !== null && s.evaluatorName ? [[s.evaluatorId, s.evaluatorName] as const] : [],
-        ),
-      ),
-    );
-    this.assign
-      .execute(this.protocolId(), { reviewType: type, evaluators: toAssignedEvaluators(selections) })
+    // F00 T14d (spec-ui §11 D17 fila 7): los oficios salen por correo al confirmar.
+    this.confirmation
+      .confirm({
+        kind: 'envio',
+        heading: 'Asignar evaluadores',
+        consequence:
+          'Cada evaluador recibirá su oficio por correo en este momento. Para cambiar a un evaluador después hará falta una reasignación con motivo.',
+        summary: [
+          { label: 'Código', value: this.protocol()?.code },
+          { label: 'Tipo de revisión', value: REVIEW_TYPE_LABELS[type] },
+          {
+            label: 'Evaluadores',
+            value: selections.map((s) => {
+              const nombre = s.evaluatorName ?? '';
+              return s.profile ? `${nombre} — ${PEER_EVALUATOR_PROFILE_LABELS[s.profile]}` : nombre;
+            }),
+          },
+        ],
+        confirmLabel: 'Asignar y notificar',
+        action: () => {
+          this.sending.set(true);
+          this.submitError.set(null);
+          this.submittedNames.set(
+            new Map(
+              selections.flatMap((s) =>
+                s.evaluatorId !== null && s.evaluatorName
+                  ? [[s.evaluatorId, s.evaluatorName] as const]
+                  : [],
+              ),
+            ),
+          );
+          return this.assign.execute(this.protocolId(), {
+            reviewType: type,
+            evaluators: toAssignedEvaluators(selections),
+          });
+        },
+      })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {

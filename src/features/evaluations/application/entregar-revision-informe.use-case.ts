@@ -30,23 +30,28 @@ export const MENSAJE_ARCHIVO_OBLIGATORIO = 'Adjunte el Anexo 19 firmado en PDF.'
 export class EntregarRevisionInformeUseCase {
   private readonly port = inject(IRevisionInformePort);
 
+  /**
+   * El primer error de validación de la revisión, o `null` si se puede entregar. La pantalla lo
+   * usa antes de pedir la confirmación (F00 T14d); `execute` vuelve a validar.
+   */
+  validar(input: EntregarRevisionInput): string | null {
+    if (input.recomendacion === null) return MENSAJE_RECOMENDACION_OBLIGATORIA;
+    if (observacionesObligatorias(input.recomendacion) && input.observaciones.trim() === '') {
+      return MENSAJE_OBSERVACIONES_OBLIGATORIAS;
+    }
+    if (input.archivo === null) return MENSAJE_ARCHIVO_OBLIGATORIO;
+    return validarArchivoInforme(input.archivo);
+  }
+
   execute(input: EntregarRevisionInput): Observable<EventoEntrega> {
-    const recomendacion = input.recomendacion;
-    if (recomendacion === null) {
-      return throwError(() => new Error(MENSAJE_RECOMENDACION_OBLIGATORIA));
+    const error = this.validar(input);
+    if (error !== null) {
+      return throwError(() => new Error(error));
     }
+    // `validar` ya descartó la recomendación y el archivo nulos.
+    const recomendacion = input.recomendacion as RecomendacionRevision;
+    const archivo = input.archivo as File;
     const observaciones = input.observaciones.trim();
-    if (observacionesObligatorias(recomendacion) && observaciones === '') {
-      return throwError(() => new Error(MENSAJE_OBSERVACIONES_OBLIGATORIAS));
-    }
-    const archivo = input.archivo;
-    if (archivo === null) {
-      return throwError(() => new Error(MENSAJE_ARCHIVO_OBLIGATORIO));
-    }
-    const errorArchivo = validarArchivoInforme(archivo);
-    if (errorArchivo !== null) {
-      return throwError(() => new Error(errorArchivo));
-    }
 
     return defer(() => this.port.solicitarSubida(input.asignacionId)).pipe(
       mergeMap((solicitud) =>

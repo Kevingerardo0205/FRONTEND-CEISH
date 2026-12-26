@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -25,6 +25,7 @@ import { S3StorageService } from '@infrastructure/services/s3-storage.service';
 import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { ActiveRoleFacade } from '@features/shell/application/active-role.facade';
 import { ProtocoloService } from '@features/investigador/application/services/protocolo.service';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 
 /**
  * F10 S-1e (D17 (4), EARS 45): la pestaña Validación del espacio elige la vista con el rol activo
@@ -353,6 +354,12 @@ describe('ProtocolValidationDetailPage - solo lectura de la PRESIDENTE (F11 EP2)
  * simulado; `validation-detail` responde como el backend de hoy: su estado nunca es el de la
  * recepción (TSK-F02-13). Datos ficticios.
  */
+/** F00 T14d (spec-ui §11 D17 fila 6): «Finalizar revisión» abre la confirmación; se confirma. */
+function pulsarYConfirmar(boton: () => HTMLButtonElement): void {
+  boton().click();
+  TestBed.inject(ConfirmationService).accept();
+}
+
 describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () => {
   const FINALIZAR = 'FINALIZAR REVISIÓN Y GENERAR CONSTANCIA';
   const FINALIZADA = 'REVISIÓN FINALIZADA';
@@ -504,7 +511,7 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
   it('v2: pulsar el botón llama a FinalizeDocumentaryValidationUseCase (21)', async () => {
     const { boton } = await render(V2_EN_REVISION);
 
-    boton().click();
+    pulsarYConfirmar(boton);
 
     expect(finalize).toHaveBeenCalledOnceWith('9');
     http.expectOne(esProtocolo);
@@ -540,7 +547,7 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
     it(`v${escenario.version}: al finalizar recarga protocolo y detalle y queda cerrada (24)`, async () => {
       const { fixture, el, boton } = await render(escenario);
 
-      boton().click();
+      pulsarYConfirmar(boton);
       const cerrado: Escenario = {
         ...escenario,
         receptionStatus: 'COMPLETO',
@@ -557,11 +564,46 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
     });
   }
 
+  describe('confirmación de «Finalizar revisión» (F00 T14d, spec-ui §11 D17 fila 6)', () => {
+    it('abre la confirmación «decision» con título y documentos aprobados, sin llamar al backend', async () => {
+      const { boton } = await render(V2_EN_REVISION);
+
+      boton().click();
+
+      expect(TestBed.inject(ConfirmationService).current()).toEqual(
+        jasmine.objectContaining({
+          kind: 'decision',
+          heading: 'Finalizar la revisión de documentos',
+          consequence: 'Se generará el código CEISH del protocolo y la recepción quedará cerrada.',
+          confirmLabel: 'Finalizar revisión',
+          summary: [
+            { label: 'Título', value: 'Estudio ficticio' },
+            { label: 'Documentos aprobados', value: '12 de 12' },
+          ],
+        }),
+      );
+      expect(finalize).not.toHaveBeenCalled();
+      TestBed.inject(ConfirmationService).cancel();
+    });
+
+    it('Cancelar no finaliza, no recarga y deja el botón habilitado', async () => {
+      const { fixture, boton } = await render(V2_EN_REVISION);
+
+      boton().click();
+      TestBed.inject(ConfirmationService).cancel();
+      fixture.detectChanges();
+
+      expect(finalize).not.toHaveBeenCalled();
+      http.expectNone(esProtocolo);
+      expect(boton().disabled).toBeFalse();
+    });
+  });
+
   it('si finalizar falla no recarga nada y el botón sigue habilitado', async () => {
     const { fixture, boton } = await render(V2_EN_REVISION);
     finalize.and.returnValue(throwError(() => new Error('Fallo de prueba')));
 
-    boton().click();
+    pulsarYConfirmar(boton);
     fixture.detectChanges();
 
     http.expectNone(esProtocolo);
@@ -625,7 +667,7 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
     it('todo aprobado: solo POST finalize y aparece el diálogo de éxito (25)', async () => {
       const { boton } = await render(ABIERTA);
 
-      boton().click();
+      pulsarYConfirmar(boton);
       unicoCierre().flush({
         statusCode: 201,
         message: 'Success',
@@ -644,7 +686,7 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
       });
 
       expect(boton().textContent).toContain(NOTIFICAR);
-      boton().click();
+      pulsarYConfirmar(boton);
       unicoCierre().flush({ statusCode: 201, message: 'Success', data: { status: 'INCOMPLETO' } });
       recargar({ ...ABIERTA, receptionStatus: 'INCOMPLETO' });
     });
@@ -656,7 +698,7 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
       });
 
       expect(boton().disabled).toBeFalse();
-      boton().click();
+      pulsarYConfirmar(boton);
       unicoCierre().flush({
         statusCode: 201,
         message: 'Success',
@@ -671,7 +713,7 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
     it('409 de recepción cerrada: recarga sin error y queda «REVISIÓN FINALIZADA» (28)', async () => {
       const { fixture, boton } = await render(ABIERTA);
 
-      boton().click();
+      pulsarYConfirmar(boton);
       unicoCierre().flush(...conflicto('La recepción de la versión vigente ya está cerrada'));
       recargar(CERRADA);
       fixture.detectChanges();
@@ -685,7 +727,7 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
     it('409 con la recepción abierta: muestra el mensaje del backend y el botón sigue (28)', async () => {
       const { fixture, boton } = await render(ABIERTA);
 
-      boton().click();
+      pulsarYConfirmar(boton);
       unicoCierre().flush(...conflicto('Hay requisitos solicitados sin documento'));
       http.expectOne(esProtocolo).flush(protocolBody(ABIERTA));
       fixture.detectChanges();
@@ -699,7 +741,7 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
     it('409 y la recarga falla: muestra el mensaje del backend y el botón sigue (28)', async () => {
       const { fixture, boton } = await render(ABIERTA);
 
-      boton().click();
+      pulsarYConfirmar(boton);
       unicoCierre().flush(...conflicto('La recepción de la versión vigente ya está cerrada'));
       http.expectOne(esProtocolo).flush(null, { status: 500, statusText: 'Error' });
       fixture.detectChanges();
@@ -712,12 +754,116 @@ describe('ProtocolValidationDetailPage - recepción cerrada (F02 T02-12)', () =>
       const { fixture, el, boton } = await render(ABIERTA);
       expect(el.querySelector(AVISO)?.textContent).toContain('no se guarda ni se envía');
 
-      boton().click();
+      pulsarYConfirmar(boton);
       unicoCierre().flush({ statusCode: 201, message: 'Success', data: { status: 'COMPLETO' } });
       recargar(CERRADA);
       fixture.detectChanges();
 
       expect(el.querySelector(AVISO)).toBeNull();
     });
+  });
+});
+
+/** F00 T14d (spec-ui §11 D17 fila 2): reenviar la subsanación pasa por la confirmación. */
+describe('ProtocolValidationDetailPage - confirmación de la subsanación (F00 T14d)', () => {
+  const DETAIL: ValidationDetailResponse = {
+    header: {
+      id: 5,
+      ceishCode: 'ZZ_TEST-CEISH-001',
+      title: 'ZZ_TEST estudio de prueba',
+      submissionDate: '2026-11-10',
+      investigator: 'Usuario Prueba',
+      studyType: 'INVESTIGACION',
+    },
+    checklist: [
+      {
+        id: 1,
+        code: 'DOC_1',
+        name: 'Documento de prueba',
+        status: 'RECHAZADO',
+        observations: 'Falta la firma',
+        attachedDocument: null,
+      },
+    ],
+    globalStatus: {
+      isComplete: false,
+      status: 'REQUIERE_SUBSANACION_DOC',
+      hasMissingItems: true,
+      missingItemsList: 'Documento de prueba',
+      submissionDeadline: null,
+    },
+  };
+  let finalizar: jasmine.Spy;
+
+  async function render(): Promise<{ page: ProtocolValidationDetailPage; navigate: jasmine.Spy }> {
+    finalizar = jasmine.createSpy('finalizarProtocolo').and.returnValue(of({}));
+    await TestBed.configureTestingModule({
+      imports: [ProtocolValidationDetailPage, NoopAnimationsModule],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { params: { id: '5' } }, parent: null } },
+        {
+          provide: LoadValidationDetailUseCase,
+          useValue: { execute: jasmine.createSpy('execute').and.returnValue(of(DETAIL)) },
+        },
+        { provide: ValidateChecklistItemUseCase, useValue: {} },
+        { provide: FinalizeDocumentaryValidationUseCase, useValue: {} },
+        { provide: DownloadProtocolDocumentUseCase, useValue: {} },
+        { provide: S3StorageService, useValue: {} },
+        { provide: ProtocoloService, useValue: { finalizarProtocolo: finalizar } },
+        {
+          provide: ProtocolWorkspaceService,
+          useValue: { protocol: signal({ id: '5', status: 'REQUIERE_SUBSANACION_DOC' }) },
+        },
+        { provide: ActiveRoleFacade, useValue: { activeRole: signal<RoleCode | null>('INVESTIGADOR') } },
+      ],
+    }).compileComponents();
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    const fixture = TestBed.createComponent(ProtocolValidationDetailPage);
+    fixture.detectChanges();
+    return { page: fixture.componentInstance, navigate };
+  }
+
+  it('Enviar subsanación abre la confirmación «envio» con código y título, sin llamar al backend', async () => {
+    const { page } = await render();
+
+    page.onSubmitSubsanacion();
+
+    expect(TestBed.inject(ConfirmationService).current()).toEqual(
+      jasmine.objectContaining({
+        kind: 'envio',
+        heading: 'Reenviar la subsanación',
+        consequence:
+          'La Secretaría recibirá los documentos corregidos. Después del envío no podrá cambiarlos.',
+        confirmLabel: 'Reenviar',
+        summary: [
+          { label: 'Código', value: 'ZZ_TEST-CEISH-001' },
+          { label: 'Título', value: 'ZZ_TEST estudio de prueba' },
+        ],
+      }),
+    );
+    expect(finalizar).not.toHaveBeenCalled();
+    expect(page.isProcessing).toBeFalse();
+  });
+
+  it('Cancelar no envía', async () => {
+    const { page, navigate } = await render();
+
+    page.onSubmitSubsanacion();
+    TestBed.inject(ConfirmationService).cancel();
+
+    expect(finalizar).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('Reenviar llama una vez al backend y vuelve a Mis protocolos', async () => {
+    const { page, navigate } = await render();
+
+    page.onSubmitSubsanacion();
+    TestBed.inject(ConfirmationService).accept();
+
+    expect(finalizar).toHaveBeenCalledOnceWith(5);
+    expect(navigate).toHaveBeenCalledWith(['/dashboard/investigador/mis-protocolos']);
+    expect(page.isProcessing).toBeFalse();
   });
 });

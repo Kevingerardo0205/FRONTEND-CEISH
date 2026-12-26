@@ -26,6 +26,8 @@ import {
 import { AgendaProtocolo, HitoSeguimiento } from '../../../domain/entities/agenda-protocolo.entity';
 import { esSubible, labelEstadoHito } from '../../../domain/value-objects/estado-hito.vo';
 import { labelTipoHito } from '@domain/value-objects/tipo-hito.vo';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
+import { validarArchivoInforme } from '@shared/utils/archivo-informe.util';
 import { ObtenerAgendaUseCase } from '../../../application/obtener-agenda.use-case';
 import { SubirInformeHitoUseCase } from '../../../application/subir-informe-hito.use-case';
 import { OtorgarProrrogaUseCase } from '../../../application/otorgar-prorroga.use-case';
@@ -249,6 +251,7 @@ export class FollowUpStagePage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly obtenerAgendaUseCase = inject(ObtenerAgendaUseCase);
   private readonly subirInformeUseCase = inject(SubirInformeHitoUseCase);
+  private readonly confirmation = inject(ConfirmationService);
   private readonly activeRoleFacade = inject(ActiveRoleFacade);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -354,10 +357,35 @@ export class FollowUpStagePage implements OnInit {
       this.estadosSubida.set(m);
     };
 
-    setEstado({ cargando: true, progreso: 0, error: null });
+    // F00 T14d (spec-ui §11 D17 fila 3): un archivo que no se puede entregar no llega a la
+    // confirmación; el caso de uso lo vuelve a validar.
+    const errorArchivo = validarArchivoInforme(archivo);
+    if (errorArchivo !== null) {
+      setEstado({ cargando: false, progreso: 0, error: errorArchivo });
+      return;
+    }
 
-    this.subirInformeUseCase
-      .execute({ protocolId: this.protocolId, hitoId: hito.id, estado: hito.estado, archivo })
+    this.confirmation
+      .confirm({
+        kind: 'envio',
+        heading: 'Entregar el informe de seguimiento',
+        consequence:
+          'El informe pasa a revisión del comité. No podrá reemplazarlo, salvo que el pleno lo observe.',
+        summary: [
+          { label: 'Hito', value: labelTipoHito(hito.tipoHito) },
+          { label: 'Archivo', value: archivo.name },
+        ],
+        confirmLabel: 'Entregar informe',
+        action: () => {
+          setEstado({ cargando: true, progreso: 0, error: null });
+          return this.subirInformeUseCase.execute({
+            protocolId: this.protocolId,
+            hitoId: hito.id,
+            estado: hito.estado,
+            archivo,
+          });
+        },
+      })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (ev) => {

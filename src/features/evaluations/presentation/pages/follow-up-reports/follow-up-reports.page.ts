@@ -23,6 +23,7 @@ import {
 } from '@shared/utils/api-error-message.util';
 import { ResultadoDescarga, abrirEnPestana } from '@shared/utils/descarga-en-pestana.util';
 import { fechaHoraEcuador } from '@shared/utils/fecha-ecuador.util';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 
 import { AsignacionInformeSeguimiento } from '../../../domain/asignacion-informe.entity';
 import {
@@ -332,6 +333,7 @@ export class FollowUpReportsPage implements OnInit {
   private readonly entregarRevision = inject(EntregarRevisionInformeUseCase);
   private readonly descargarArchivo = inject(DescargarArchivoInformeUseCase);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly confirmation = inject(ConfirmationService);
 
   readonly estadoCarga = signal<EstadoCarga>('cargando');
   readonly asignaciones = signal<AsignacionInformeSeguimiento[]>([]);
@@ -419,13 +421,35 @@ export class FollowUpReportsPage implements OnInit {
   entregar(a: AsignacionInformeSeguimiento): void {
     const f = this.form(a.id);
     if (f.entregando) return;
-    this.actualizar(a.id, { entregando: true, progreso: 0, error: null });
-    this.entregarRevision
-      .execute({
-        asignacionId: a.id,
-        recomendacion: f.recomendacion,
-        observaciones: f.observaciones,
-        archivo: f.archivo,
+    const input = {
+      asignacionId: a.id,
+      recomendacion: f.recomendacion,
+      observaciones: f.observaciones,
+      archivo: f.archivo,
+    };
+    // F00 T14d (spec-ui §11 D17 fila 14): una revisión incompleta no llega a la confirmación.
+    const error = this.entregarRevision.validar(input);
+    if (error !== null) {
+      this.actualizar(a.id, { error });
+      return;
+    }
+    this.actualizar(a.id, { error: null });
+    this.confirmation
+      .confirm({
+        kind: 'envio',
+        heading: 'Entregar la revisión del informe',
+        consequence:
+          'La Secretaría recibirá su revisión (Anexo 19). Después de entregarla no podrá reemplazarla.',
+        summary: [
+          { label: 'Código', value: a.codigoCeish },
+          { label: 'Informe', value: `${labelTipoHito(a.tipoHito)} n.º ${a.numeroSecuencia}` },
+          { label: 'Archivo', value: f.archivo?.name },
+        ],
+        confirmLabel: 'Entregar revisión',
+        action: () => {
+          this.actualizar(a.id, { entregando: true, progreso: 0, error: null });
+          return this.entregarRevision.execute(input);
+        },
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({

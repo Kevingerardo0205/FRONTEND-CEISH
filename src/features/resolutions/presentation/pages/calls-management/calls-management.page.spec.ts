@@ -15,6 +15,13 @@ import {
 } from '@domain/entities/meeting.entity';
 import { AuthFacade } from '@features/auth/facades/auth.facade';
 import { CallsManagementPage } from './calls-management.page';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
+import { fechaHoraEcuador } from '@shared/utils/fecha-ecuador.util';
+
+/** F00 T14d (spec-ui §11 D17): acepta la confirmación abierta, si la hay. */
+function confirmar(): void {
+  TestBed.inject(ConfirmationService).accept();
+}
 
 function meeting(id: string, meetingDate: string | null, meetingNumber = `N-${id}`): Meeting {
   return {
@@ -217,6 +224,57 @@ describe('CallsManagementPage', () => {
     expect(repo.getPlaces).toHaveBeenCalledOnceWith();
   });
 
+  describe('confirmación de «Agendar y notificar» (F00 T14d, spec-ui §11 D17 fila 8)', () => {
+    function prepararSesion(): void {
+      setup();
+      repo.create.and.returnValue(of(CREATED));
+      page.toggleCreateForm(true);
+      page.callForm.patchValue({ meetingDate: '2026-11-18T09:00', locationId: PLACE.id });
+      page.onToggleProtocol(87);
+      page.onToggleProtocol(42);
+    }
+
+    it('abre la confirmación «envio» con tipo, fecha, lugar y cantidades, sin crear la sesión', () => {
+      prepararSesion();
+
+      page.onSubmitCall();
+
+      expect(TestBed.inject(ConfirmationService).current()).toEqual(
+        jasmine.objectContaining({
+          kind: 'envio',
+          heading: 'Agendar y notificar la sesión',
+          consequence:
+            'Se creará la sesión y se enviará la convocatoria. El aviso enviado no se puede retirar.',
+          confirmLabel: 'Agendar y notificar',
+          summary: [
+            { label: 'Tipo', value: 'ORDINARIA' },
+            {
+              label: 'Fecha y hora',
+              value: fechaHoraEcuador(new Date('2026-11-18T09:00').toISOString()),
+            },
+            { label: 'Lugar', value: PLACE.name },
+            { label: 'Protocolos', value: '2' },
+            { label: 'Informes', value: '0' },
+            { label: 'Renovaciones', value: '0' },
+          ],
+        }),
+      );
+      expect(repo.create).not.toHaveBeenCalled();
+      TestBed.inject(ConfirmationService).cancel();
+    });
+
+    it('Cancelar no crea la sesión y conserva el formulario y la selección', () => {
+      prepararSesion();
+
+      page.onSubmitCall();
+      TestBed.inject(ConfirmationService).cancel();
+
+      expect(repo.create).not.toHaveBeenCalled();
+      expect(page.isSubmitting()).toBeFalse();
+      expect(page.selectedVersionIds()).toEqual([87, 42]);
+    });
+  });
+
   it('crea la reunión enviando locationId y protocolVersionIds desde versionId', () => {
     setup();
     repo.create.and.returnValue(of(CREATED));
@@ -226,6 +284,7 @@ describe('CallsManagementPage', () => {
     page.onToggleProtocol(87);
     page.onToggleProtocol(42);
     page.onSubmitCall();
+    confirmar();
 
     expect(repo.create).toHaveBeenCalledTimes(1);
     const dto = repo.create.calls.mostRecent().args[0];
@@ -329,6 +388,7 @@ describe('CallsManagementPage', () => {
     page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
     page.onToggleProtocol(87);
     page.onSubmitCall();
+    confirmar();
     fixture.detectChanges();
 
     const expected =
@@ -424,6 +484,7 @@ describe('CallsManagementPage', () => {
       expect(submitButton().disabled).toBeFalse();
 
       page.onSubmitCall();
+      confirmar();
       const dto = repo.create.calls.mostRecent().args[0];
       expect(dto.renewalRequestIds).toEqual([9]);
       expect(Object.keys(dto)).not.toContain('followUpReportIds');
@@ -436,6 +497,7 @@ describe('CallsManagementPage', () => {
       page.onToggleReport(9);
       page.onToggleRenewal(12);
       page.onSubmitCall();
+      confirmar();
       const dto = repo.create.calls.mostRecent().args[0];
       expect(dto.followUpReportIds).toEqual([9]);
       expect(dto.renewalRequestIds).toEqual([12]);
@@ -444,6 +506,7 @@ describe('CallsManagementPage', () => {
       page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
       page.onToggleReport(9);
       page.onSubmitCall();
+      confirmar();
       expect(Object.keys(repo.create.calls.mostRecent().args[0])).not.toContain(
         'renewalRequestIds',
       );
@@ -454,6 +517,7 @@ describe('CallsManagementPage', () => {
       repo.create.and.returnValue(of(CREATED));
       page.onToggleRenewal(9);
       page.onSubmitCall();
+      confirmar();
       expect(page.selectedRenewalIds()).toEqual([]);
       expect(repo.getPendingRenewalRequests).toHaveBeenCalledTimes(2);
     });
@@ -479,6 +543,7 @@ describe('CallsManagementPage', () => {
       expect(root().querySelector('[data-testid="meeting-error"]')).toBeNull();
 
       page.onSubmitCall();
+      confirmar();
       fixture.detectChanges();
       expect(repo.create).toHaveBeenCalledTimes(1);
       expect(text('[data-testid="meeting-error"] span')).toBe(mensaje);
@@ -510,6 +575,7 @@ describe('CallsManagementPage', () => {
           throwError(() => new MeetingApiError(code, `${code}: detalle`, 409)),
         );
         page.onSubmitCall();
+        confirmar();
         expect(page.errorMessage()).toBe(`${base} Detalle: ${code}: detalle`);
       }
     });
@@ -625,6 +691,7 @@ describe('CallsManagementPage', () => {
       expect(root().textContent).toContain('CEISH-2026-042: Informe de avance n.º 2');
 
       page.onSubmitCall();
+      confirmar();
       const dto = repo.create.calls.mostRecent().args[0];
       expect(dto.followUpReportIds).toEqual([7]);
       expect(Object.keys(dto)).not.toContain('protocolVersionIds');
@@ -638,6 +705,7 @@ describe('CallsManagementPage', () => {
       expect(submitButton().disabled).toBeTrue();
 
       page.onSubmitCall();
+      confirmar();
       expect(repo.create).not.toHaveBeenCalled();
       expect(snackBar.open).toHaveBeenCalledWith(
         '⚠️ Debe seleccionar al menos un protocolo, informe de seguimiento o solicitud de renovación.',
@@ -653,6 +721,7 @@ describe('CallsManagementPage', () => {
       page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
       page.onToggleReport(7);
       page.onSubmitCall();
+      confirmar();
       expect(repo.getPendingProtocols).toHaveBeenCalledTimes(2);
       expect(repo.getPendingFollowUpReports).toHaveBeenCalledTimes(2);
     });
@@ -674,6 +743,7 @@ describe('CallsManagementPage', () => {
       page.onToggleReport(7);
       page.onToggleReport(9);
       page.onSubmitCall();
+      confirmar();
       fixture.detectChanges();
 
       const notice = root().querySelector(
@@ -696,6 +766,7 @@ describe('CallsManagementPage', () => {
       page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
       page.onToggleProtocol(87);
       page.onSubmitCall();
+      confirmar();
       fixture.detectChanges();
       expect(text('[data-testid="meeting-created"]')).toContain('CEISH-ORD-004-2026');
       expect(root().querySelector('[data-testid="informe-reviewers-notice"]')).toBeNull();
@@ -710,6 +781,7 @@ describe('CallsManagementPage', () => {
       page.callForm.patchValue({ meetingDate: '2026-11-18T09:00' });
       page.onToggleReport(7);
       page.onSubmitCall();
+      confirmar();
       fixture.detectChanges();
       expect(text('[data-testid="meeting-error"] span')).toBe(
         'Uno o más informes de seguimiento ya están agendados en otra convocatoria.',
@@ -866,7 +938,7 @@ describe('CallsManagementPage', () => {
       const form = () => root().querySelector('[data-testid="pronunciamiento-form"]');
       const registrar = () =>
         root().querySelector<HTMLButtonElement>('[data-testid="pronunciamiento-registrar"]');
-      const dialogo = () => root().querySelector('[role="dialog"]');
+      const dialogo = () => TestBed.inject(ConfirmationService).current();
 
       function elegir(valor: string, observaciones?: string) {
         const radio = root().querySelector<HTMLInputElement>(
@@ -967,12 +1039,21 @@ describe('CallsManagementPage', () => {
         fixture.detectChanges();
 
         expect(repo.registrarPronunciamiento).not.toHaveBeenCalled();
-        expect(dialogo()).not.toBeNull();
-        expect(text('[data-testid="pronunciamiento-confirmacion"]')).toBe(
-          'El pronunciamiento no se puede cambiar una vez registrado.',
+        expect(dialogo()).toEqual(
+          jasmine.objectContaining({
+            kind: 'decision',
+            heading: 'Registrar el pronunciamiento',
+            consequence: 'El pronunciamiento no se puede cambiar una vez registrado.',
+            confirmLabel: 'Registrar pronunciamiento',
+            summary: [
+              { label: 'Código', value: jasmine.anything() },
+              { label: 'Ítem', value: page.itemReportLabel(page.detailReports()[0]) },
+              { label: 'Pronunciamiento', value: 'Observado' },
+            ],
+          }),
         );
 
-        root().querySelector<HTMLButtonElement>('.dialog__button--primary')?.click();
+        confirmar();
         fixture.detectChanges();
 
         expect(repo.registrarPronunciamiento).toHaveBeenCalledOnceWith('m1', CP, {
@@ -988,9 +1069,7 @@ describe('CallsManagementPage', () => {
         elegir('CIERRE_DEFINITIVO');
         registrar()?.click();
         fixture.detectChanges();
-        root()
-          .querySelector<HTMLButtonElement>('.dialog__button:not(.dialog__button--primary)')
-          ?.click();
+        TestBed.inject(ConfirmationService).cancel();
         fixture.detectChanges();
         expect(dialogo()).toBeNull();
         expect(repo.registrarPronunciamiento).not.toHaveBeenCalled();
@@ -1011,7 +1090,7 @@ describe('CallsManagementPage', () => {
         elegir('APROBADO');
         registrar()?.click();
         fixture.detectChanges();
-        root().querySelector<HTMLButtonElement>('.dialog__button--primary')?.click();
+        confirmar();
         fixture.detectChanges();
 
         expect(text('[data-testid="pronunciamiento-error"]')).toBe(
@@ -1027,7 +1106,7 @@ describe('CallsManagementPage', () => {
         );
         elegir('APROBADO');
         page.onRegistrarPronunciamiento(page.detailReports()[0]);
-        page.onConfirmarPronunciamiento();
+        confirmar();
         fixture.detectChanges();
         expect(text('[data-testid="pronunciamiento-error"]')).toBe(
           'Los datos enviados no son válidos.',

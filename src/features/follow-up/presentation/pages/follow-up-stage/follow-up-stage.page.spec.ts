@@ -10,6 +10,7 @@ import { ObtenerAgendaUseCase } from '../../../application/obtener-agenda.use-ca
 import { SubirInformeHitoUseCase, EventoSubida } from '../../../application/subir-informe-hito.use-case';
 import { OtorgarProrrogaUseCase } from '../../../application/otorgar-prorroga.use-case';
 import { FollowUpStagePage } from './follow-up-stage.page';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 
 const hitoBase: HitoSeguimiento = {
   id: 'hito-1',
@@ -279,6 +280,7 @@ describe('FollowUpStagePage', () => {
     const page = fixture.componentInstance;
     const archivo = new File([new Uint8Array(1024)], 'informe.pdf', { type: 'application/pdf' });
     page['subirHito'](hitoBase, archivo);
+    TestBed.inject(ConfirmationService).accept();
 
     fixture.detectChanges();
     await fixture.whenStable();
@@ -311,6 +313,7 @@ describe('FollowUpStagePage', () => {
     const page = fixture.componentInstance;
     const archivo = new File([new Uint8Array(1024)], 'informe.pdf', { type: 'application/pdf' });
     page['subirHito'](hitoBase, archivo);
+    TestBed.inject(ConfirmationService).accept();
 
     fixture.detectChanges();
     await fixture.whenStable();
@@ -394,5 +397,74 @@ describe('FollowUpStagePage', () => {
       (fixtureSec.nativeElement as HTMLElement).querySelectorAll('button'),
     ).find((b) => b.textContent?.includes('Otorgar prórroga')) as HTMLButtonElement | undefined;
     expect(btnLimit?.disabled).toBeTrue();
+  });
+  describe('confirmación de la entrega (F00 T14d, spec-ui §11 D17 fila 3)', () => {
+    const pdf = () => new File([new Uint8Array(1024)], 'zz-test-informe.pdf', { type: 'application/pdf' });
+
+    function elegir(fixture: ComponentFixture<FollowUpStagePage>, archivo: File): void {
+      const input = document.createElement('input');
+      const event = { target: { files: [archivo] } } as unknown as Event;
+      fixture.componentInstance.onFileSelected(event, hitoBase, input);
+      fixture.detectChanges();
+    }
+
+    it('elegir el archivo abre la confirmación «envio» con el hito y el archivo, sin subir nada', async () => {
+      const fixture = await createFixture('INVESTIGADOR');
+      const subir = TestBed.inject(SubirInformeHitoUseCase) as unknown as MockSubirInforme;
+
+      elegir(fixture, pdf());
+
+      expect(TestBed.inject(ConfirmationService).current()).toEqual(
+        jasmine.objectContaining({
+          kind: 'envio',
+          heading: 'Entregar el informe de seguimiento',
+          consequence:
+            'El informe pasa a revisión del comité. No podrá reemplazarlo, salvo que el pleno lo observe.',
+          confirmLabel: 'Entregar informe',
+          summary: [
+            { label: 'Hito', value: 'Informe de inicio' },
+            { label: 'Archivo', value: 'zz-test-informe.pdf' },
+          ],
+        }),
+      );
+      expect(subir.execute).not.toHaveBeenCalled();
+      expect(fixture.componentInstance.estadosSubida().size).toBe(0);
+    });
+
+    it('Cancelar no sube el informe ni deja estado de subida', async () => {
+      const fixture = await createFixture('INVESTIGADOR');
+      const subir = TestBed.inject(SubirInformeHitoUseCase) as unknown as MockSubirInforme;
+
+      elegir(fixture, pdf());
+      TestBed.inject(ConfirmationService).cancel();
+
+      expect(subir.execute).not.toHaveBeenCalled();
+      expect(fixture.componentInstance.estadosSubida().size).toBe(0);
+    });
+
+    it('Entregar informe llama una vez al caso de uso con el hito y el archivo', async () => {
+      const fixture = await createFixture('INVESTIGADOR');
+      const subir = TestBed.inject(SubirInformeHitoUseCase) as unknown as MockSubirInforme;
+      const archivo = pdf();
+
+      elegir(fixture, archivo);
+      TestBed.inject(ConfirmationService).accept();
+
+      expect(subir.execute).toHaveBeenCalledOnceWith({
+        protocolId: 'proto-1',
+        hitoId: 'hito-1',
+        estado: 'PENDIENTE',
+        archivo,
+      });
+    });
+
+    it('un archivo que no es PDF muestra el error en la tarjeta sin abrir la confirmación', async () => {
+      const fixture = await createFixture('INVESTIGADOR');
+
+      elegir(fixture, new File(['zz'], 'zz-test-informe.docx', { type: 'application/msword' }));
+
+      expect(TestBed.inject(ConfirmationService).current()).toBeNull();
+      expect(fixture.componentInstance.errorSubida('hito-1')).toBe('Solo se aceptan archivos PDF.');
+    });
   });
 });

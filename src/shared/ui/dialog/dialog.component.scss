@@ -20,9 +20,46 @@
   font-family: var(--font-content);
 }
 
-.dialog__title {
+.dialog__header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   margin: 0 0 0.75rem;
+}
+
+.dialog__title {
+  margin: 0;
   font-size: 1.25rem;
+}
+
+// Variantes (spec-ui F00 §11 D19): ícono decorativo en un círculo de 40 px con el tono de estado.
+.dialog__icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+
+  .material-icons {
+    font-size: 1.375rem;
+  }
+}
+
+.dialog--envio .dialog__icon {
+  background: var(--tone-azul-bg);
+  color: var(--tone-azul-fg);
+}
+
+.dialog--decision .dialog__icon {
+  background: var(--tone-ambar-bg);
+  color: var(--tone-ambar-fg);
+}
+
+.dialog--peligro .dialog__icon {
+  background: var(--tone-rojo-bg);
+  color: var(--tone-rojo-fg);
 }
 
 .dialog__body {
@@ -51,6 +88,10 @@
     outline: 2px solid var(--c-primary-dark);
     outline-offset: 2px;
   }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
 }
 
 .dialog__button--primary {
@@ -68,5 +109,15 @@
     background: var(--c-border);
     color: var(--c-text-2);
     cursor: not-allowed;
+  }
+}
+
+// Variante `peligro`: el botón principal es rojo (texto blanco sobre #991B1B, contraste 8.3:1).
+.dialog--peligro .dialog__button--primary:not(:disabled) {
+  border-color: var(--c-danger);
+  background: var(--c-danger);
+
+  &:hover {
+    background: var(--c-danger-dark);
   }
 }

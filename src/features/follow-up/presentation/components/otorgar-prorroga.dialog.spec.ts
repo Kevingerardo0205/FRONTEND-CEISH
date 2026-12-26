@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { HitoSeguimiento } from '../../domain/entities/agenda-protocolo.entity';
 import { OtorgarProrrogaUseCase } from '../../application/otorgar-prorroga.use-case';
 import { OtorgarProrrogaDialogComponent } from './otorgar-prorroga.dialog';
@@ -97,5 +97,65 @@ describe('OtorgarProrrogaDialogComponent', () => {
     component.alConfirmar();
 
     expect(component.errorServidor()).toBe('El hito ya tiene 3 prórrogas');
+  });
+
+  describe('T14d-4: dos pasos con busy y cuerpo estándar (spec-ui F00 §11 D20, D21, D22)', () => {
+    const el = (): HTMLElement => fixture.nativeElement;
+    const dialogo = () => el().querySelector('[role="dialog"]') as HTMLElement;
+    const botones = () => Array.from(el().querySelectorAll<HTMLButtonElement>('.dialog__button'));
+
+    it('el paso «confirmar» usa app-confirmation-body: la pregunta y el motivo como par', () => {
+      component.diasTexto.set('10');
+      component.motivoTexto.set('Motivo de prueba');
+      component.alConfirmar();
+      fixture.detectChanges();
+
+      const cuerpo = el().querySelector('app-confirmation-body') as HTMLElement;
+      expect(cuerpo).not.toBeNull();
+      expect(cuerpo.querySelector('.confirmation-body__consequence')!.textContent!.trim()).toBe(
+        '¿Otorgar una prórroga de 10 días para ' +
+          component.labelTipoHito(hitoVencido.tipoHito) +
+          '?',
+      );
+      const pares = Array.from(cuerpo.querySelectorAll('.confirmation-body__pair')).map((d) =>
+        d.textContent!.replace(/\s+/g, ' ').trim(),
+      );
+      expect(pares).toEqual(['Motivo Motivo de prueba']);
+    });
+
+    it('sin motivo no hay lista de pares', () => {
+      component.alConfirmar();
+      fixture.detectChanges();
+
+      expect(el().querySelector('app-confirmation-body')).not.toBeNull();
+      expect(el().querySelector('.confirmation-body__summary')).toBeNull();
+    });
+
+    it('mientras otorga: aria-busy, los dos botones deshabilitados y «Guardando…»; al terminar emite', () => {
+      const respuesta = new Subject<void>();
+      useCaseSpy.execute.and.returnValue(respuesta);
+      const otorgadaSpy = jasmine.createSpy('otorgada');
+      component.otorgada.subscribe(otorgadaSpy);
+
+      component.alConfirmar();
+      fixture.detectChanges();
+      expect(dialogo().hasAttribute('aria-busy')).toBeFalse();
+
+      (el().querySelector('.dialog__button--primary') as HTMLButtonElement).click();
+      fixture.detectChanges();
+
+      expect(dialogo().getAttribute('aria-busy')).toBe('true');
+      expect(botones().every((b) => b.disabled)).toBeTrue();
+      expect(botones()[1].textContent!.trim()).toBe('Guardando…');
+
+      component.alConfirmar();
+      expect(useCaseSpy.execute).toHaveBeenCalledTimes(1);
+
+      respuesta.next();
+      respuesta.complete();
+      fixture.detectChanges();
+      expect(otorgadaSpy).toHaveBeenCalledTimes(1);
+      expect(dialogo().hasAttribute('aria-busy')).toBeFalse();
+    });
   });
 });

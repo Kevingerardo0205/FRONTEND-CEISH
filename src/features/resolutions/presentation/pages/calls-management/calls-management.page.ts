@@ -36,7 +36,7 @@ import {
   RegistrarPronunciamientoDto,
 } from '@domain/entities/meeting.entity';
 import { AuthFacade } from '@features/auth/facades/auth.facade';
-import { DialogComponent } from '@shared/ui/dialog/dialog.component';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import { StatusChipComponent, StatusTone } from '@shared/ui/status-chip/status-chip.component';
 import { fechaCalendario, fechaHoraEcuador } from '@shared/utils/fecha-ecuador.util';
 
@@ -67,11 +67,6 @@ interface PronunciamientoDraft {
 }
 
 const DRAFT_VACIO: PronunciamientoDraft = { valor: null, observaciones: '' };
-
-interface PendingPronunciamiento {
-  readonly item: MeetingProtocol;
-  readonly dto: RegistrarPronunciamientoDto;
-}
 
 const ERROR_TEXT: Record<MeetingErrorCode, string> = {
   VERSIONES_DUPLICADAS: 'Hay versiones de protocolo repetidas en la selección.',
@@ -139,7 +134,6 @@ function isoToLocalInput(iso: string): string {
     MatTooltipModule,
     MatSnackBarModule,
     MatCheckboxModule,
-    DialogComponent,
     StatusChipComponent,
   ],
   template: `
@@ -722,23 +716,6 @@ function isoToLocalInput(iso: string): string {
             </tbody>
           </table>
         </ng-container>
-
-        <app-dialog
-          heading="Registrar pronunciamiento"
-          confirmLabel="Confirmar"
-          [open]="pendingPronunciamiento() !== null"
-          [confirmDisabled]="isRegisteringPronunciamiento()"
-          (closed)="pendingPronunciamiento.set(null)"
-          (confirmed)="onConfirmarPronunciamiento()"
-        >
-          <p data-testid="pronunciamiento-confirmacion">
-            El pronunciamiento no se puede cambiar una vez registrado.
-          </p>
-          <p *ngIf="pendingPronunciamiento() as pend">
-            {{ pend.item.ceishCode || 'Sin código' }} · {{ itemReportLabel(pend.item) }}:
-            <strong>{{ pronunciamientoLabel(pend.dto.pronunciamiento) }}</strong>
-          </p>
-        </app-dialog>
       </section>
 
       <!-- TABLA MINIMALISTA DE CONVOCATORIAS -->
@@ -1199,6 +1176,7 @@ export class CallsManagementPage implements OnInit {
   private fb = inject(FormBuilder);
   private destroyRef = inject(DestroyRef);
   private authFacade = inject(AuthFacade);
+  private confirmation = inject(ConfirmationService);
 
   /** Hora de Ecuador en la lista y el detalle (F04 spec-ui D17). */
   readonly fechaHoraEcuador = fechaHoraEcuador;
@@ -1215,8 +1193,6 @@ export class CallsManagementPage implements OnInit {
   /** Mensajes de error por `convocatoriaProtocoloId` (F04 spec-ui D15). */
   readonly pronunciamientoErrors = signal<ReadonlyMap<string, string>>(new Map());
   /** Pronunciamiento a la espera del diálogo de confirmación (D14). */
-  readonly pendingPronunciamiento = signal<PendingPronunciamiento | null>(null);
-  readonly isRegisteringPronunciamiento = signal(false);
 
   showCreateForm = signal(false);
   isSubmitting = signal(false);
@@ -1461,55 +1437,62 @@ export class CallsManagementPage implements OnInit {
 
   puedeRegistrar(cpId: string): boolean {
     return (
-      this.draftFor(cpId).valor !== null &&
-      !this.faltanObservaciones(cpId) &&
-      !this.isRegisteringPronunciamiento()
+      this.draftFor(cpId).valor !== null && !this.faltanObservaciones(cpId)
     );
   }
 
-  /** Abre la confirmación (D14); el PATCH sale solo desde `onConfirmarPronunciamiento`. */
+  /**
+   * Pide la confirmación (D14; F00 T14d, spec-ui §11 D17, fila del pronunciamiento); el PATCH sale
+   * solo al confirmar.
+   */
   onRegistrarPronunciamiento(item: MeetingProtocol) {
     const cpId = item.convocatoriaProtocoloId;
-    if (cpId === null || !this.canRegisterPronunciamiento() || !this.puedeRegistrar(cpId)) return;
+    const detail = this.selectedMeeting();
+    if (cpId === null || !detail || !this.canRegisterPronunciamiento() || !this.puedeRegistrar(cpId)) {
+      return;
+    }
     const draft = this.draftFor(cpId);
     if (draft.valor === null) return;
     const dto: RegistrarPronunciamientoDto = { pronunciamiento: draft.valor };
     const observaciones = draft.observaciones.trim();
     if (observaciones !== '') dto.observaciones = observaciones;
-    this.pendingPronunciamiento.set({ item, dto });
-  }
 
-  onConfirmarPronunciamiento() {
-    const pending = this.pendingPronunciamiento();
-    const detail = this.selectedMeeting();
-    const cpId = pending?.item.convocatoriaProtocoloId ?? null;
-    if (!pending || !detail || cpId === null) return;
-
-    this.isRegisteringPronunciamiento.set(true);
-    this.setPronunciamientoError(cpId, null);
-    this.meetingRepo.registrarPronunciamiento(detail.id, cpId, pending.dto).subscribe({
-      next: () => {
-        this.isRegisteringPronunciamiento.set(false);
-        this.pendingPronunciamiento.set(null);
-        this.pronunciamientoDrafts.update((m) => {
-          const next = new Map(m);
-          next.delete(cpId);
-          return next;
-        });
-        this.reloadDetail(detail.id);
-      },
-      error: (err: unknown) => {
-        this.isRegisteringPronunciamiento.set(false);
-        this.pendingPronunciamiento.set(null);
-        if (err instanceof MeetingApiError && err.status === 409) {
-          // D15: reunión no realizada, convocatoria cancelada o ya pronunciado.
-          this.setPronunciamientoError(cpId, err.message || describeMeetingError(err));
+    this.confirmation
+      .confirm({
+        kind: 'decision',
+        heading: 'Registrar el pronunciamiento',
+        consequence: 'El pronunciamiento no se puede cambiar una vez registrado.',
+        summary: [
+          { label: 'Código', value: item.ceishCode },
+          { label: 'Ítem', value: this.itemReportLabel(item) },
+          { label: 'Pronunciamiento', value: PRONUNCIAMIENTO_LABEL[dto.pronunciamiento] },
+        ],
+        confirmLabel: 'Registrar pronunciamiento',
+        action: () => {
+          this.setPronunciamientoError(cpId, null);
+          return this.meetingRepo.registrarPronunciamiento(detail.id, cpId, dto);
+        },
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.pronunciamientoDrafts.update((m) => {
+            const next = new Map(m);
+            next.delete(cpId);
+            return next;
+          });
           this.reloadDetail(detail.id);
-          return;
-        }
-        this.setPronunciamientoError(cpId, describeMeetingError(err));
-      },
-    });
+        },
+        error: (err: unknown) => {
+          if (err instanceof MeetingApiError && err.status === 409) {
+            // D15: reunión no realizada, convocatoria cancelada o ya pronunciado.
+            this.setPronunciamientoError(cpId, err.message || describeMeetingError(err));
+            this.reloadDetail(detail.id);
+            return;
+          }
+          this.setPronunciamientoError(cpId, describeMeetingError(err));
+        },
+      });
   }
 
   private reloadDetail(id: string) {
@@ -1656,10 +1639,30 @@ export class CallsManagementPage implements OnInit {
     }
     if (formVal.locationId) dto.locationId = formVal.locationId;
 
-    this.isSubmitting.set(true);
-    this.errorMessage.set(null);
-
-    this.meetingRepo.create(dto).subscribe({
+    // F00 T14d (spec-ui §11 D17 fila 8): la convocatoria se envía al confirmar.
+    this.confirmation
+      .confirm({
+        kind: 'envio',
+        heading: 'Agendar y notificar la sesión',
+        consequence:
+          'Se creará la sesión y se enviará la convocatoria. El aviso enviado no se puede retirar.',
+        summary: [
+          { label: 'Tipo', value: dto.sessionType },
+          { label: 'Fecha y hora', value: fechaHoraEcuador(dto.meetingDate) },
+          { label: 'Lugar', value: this.selectedPlaceName() },
+          { label: 'Protocolos', value: String(this.selectedVersionIds().length) },
+          { label: 'Informes', value: String(this.selectedReportIds().length) },
+          { label: 'Renovaciones', value: String(this.selectedRenewalIds().length) },
+        ],
+        confirmLabel: 'Agendar y notificar',
+        action: () => {
+          this.isSubmitting.set(true);
+          this.errorMessage.set(null);
+          return this.meetingRepo.create(dto);
+        },
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
       next: (created) => {
         this.isSubmitting.set(false);
         this.lastCreated.set(created);

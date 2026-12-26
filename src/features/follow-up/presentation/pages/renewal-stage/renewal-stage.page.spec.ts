@@ -5,6 +5,7 @@ import { Observable, Subject, of, throwError } from 'rxjs';
 
 import { ActiveRoleFacade } from '@features/shell/application/active-role.facade';
 import { NotificationService } from '@infrastructure/services/notification.service';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import { EstadoSolicitudRenovacion, SolicitudRenovacion } from '@domain/entities/renewal-request.entity';
 import { ObtenerSolicitudRenovacionUseCase } from '../../../application/obtener-solicitud-renovacion.use-case';
 import {
@@ -82,8 +83,10 @@ describe('RenewalStagePage (F07-T01)', () => {
     fixture.detectChanges();
   }
 
+  /** Pulsa «Enviar solicitud» y confirma (F00 T14d, spec-ui §11 D17 fila 4). */
   function submit(): void {
     (q('[data-testid="renewal-submit"]') as HTMLButtonElement).click();
+    TestBed.inject(ConfirmationService).accept();
     fixture.detectChanges();
   }
 
@@ -201,6 +204,38 @@ describe('RenewalStagePage (F07-T01)', () => {
   });
 
   describe('envío', () => {
+    it('Enviar solicitud abre la confirmación «envio» con el archivo, sin llamar al backend (F00 T14d)', async () => {
+      await create('INVESTIGADOR', of(null));
+      selectFile(pdf());
+
+      (q('[data-testid="renewal-submit"]') as HTMLButtonElement).click();
+
+      expect(TestBed.inject(ConfirmationService).current()).toEqual(
+        jasmine.objectContaining({
+          kind: 'envio',
+          heading: 'Solicitar la renovación',
+          consequence:
+            'La Secretaría recibirá la solicitud de renovación (Anexo 25). Después del envío no podrá retirarla ni cambiar el archivo.',
+          confirmLabel: 'Enviar solicitud',
+          summary: [{ label: 'Archivo', value: pdf().name }],
+        }),
+      );
+      expect(solicitar).not.toHaveBeenCalled();
+    });
+
+    it('Cancelar no envía, deja el archivo elegido y el botón habilitado (F00 T14d)', async () => {
+      await create('INVESTIGADOR', of(null));
+      selectFile(pdf());
+
+      (q('[data-testid="renewal-submit"]') as HTMLButtonElement).click();
+      TestBed.inject(ConfirmationService).cancel();
+      fixture.detectChanges();
+
+      expect(solicitar).not.toHaveBeenCalled();
+      expect((q('[data-testid="renewal-submit"]') as HTMLButtonElement).disabled).toBeFalse();
+      expect(fixture.componentInstance.archivo()).not.toBeNull();
+    });
+
     it('archivo que no es PDF: error junto al campo, botón deshabilitado y sin llamar al backend (F07-10)', async () => {
       await create('INVESTIGADOR', of(null));
       selectFile(new File(['x'], 'anexo.docx', { type: 'application/msword' }));

@@ -38,6 +38,7 @@ import { IDocumentRepositoryPort } from '@domain/ports/IDocumentRepositoryPort';
 import { abrirEnPestana } from '@shared/utils/descarga-en-pestana.util';
 import { apiErrorStatus, extractApiErrorMessage } from '@shared/utils/api-error-message.util';
 import { PageHeaderComponent } from '@shared/ui/page-header/page-header.component';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import {
   EmptyStateComponent,
   ErrorStateComponent,
@@ -205,6 +206,7 @@ export class NuevoProtocoloPage implements OnInit {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly documentRepo = inject(IDocumentRepositoryPort);
+  private readonly confirmation = inject(ConfirmationService);
 
   /**
    * Peticiones del protocolo en pantalla (comprobación del borrador, creación, checklist,
@@ -821,10 +823,26 @@ export class NuevoProtocoloPage implements OnInit {
     const protocolId = this.protocolId;
     if (this.envioDeshabilitado || this.accionesEnvioDeshabilitadas || protocolId === null) return;
 
-    this.enviando = true;
-    this.errorEnvio = null;
     const vigente = this.mismaGeneracion();
-    this.protocoloService.finalizarProtocolo(protocolId).subscribe({
+    // F00 T14d (spec-ui §11 D17 fila 1): el paso 3 es la revisión; esta es la última barrera.
+    this.confirmation
+      .confirm({
+        kind: 'envio',
+        heading: 'Enviar el protocolo a la Secretaría',
+        consequence:
+          'La Secretaría recibirá el protocolo para revisar los documentos. Después del envío no podrá editarlo.',
+        summary: [
+          { label: 'Título', value: String(this.generalForm.controls.titulo.value ?? '') },
+          { label: 'Documentos cargados', value: String(this.totalDocumentos) },
+        ],
+        confirmLabel: 'Enviar protocolo',
+        action: () => {
+          this.enviando = true;
+          this.errorEnvio = null;
+          return this.protocoloService.finalizarProtocolo(protocolId);
+        },
+      })
+      .subscribe({
       next: () => {
         if (!vigente()) return;
         // D17: aviso role="status" en la tarjeta con el enlace a Mis protocolos; sin navegar.

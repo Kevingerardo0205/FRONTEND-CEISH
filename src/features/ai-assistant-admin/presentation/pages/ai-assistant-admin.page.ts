@@ -6,6 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { IAiAssistantAdminRepositoryPort } from '@domain/ports/IAiAssistantAdminRepositoryPort';
 import { AiAssistantSharedService } from '@shared/components/ai-assistant/ai-assistant-shared.service';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 
 interface SystemRole {
   code: string;
@@ -317,6 +318,7 @@ export class AiAssistantAdminPage implements OnInit {
   private readonly adminRepository = inject(IAiAssistantAdminRepositoryPort);
   private readonly snackBar = inject(MatSnackBar);
   private readonly sharedService = inject(AiAssistantSharedService);
+  private readonly confirmation = inject(ConfirmationService);
 
   // States
   petFileName = signal<string>('');
@@ -432,8 +434,25 @@ export class AiAssistantAdminPage implements OnInit {
     const file = this.selectedFile();
     if (!file) return;
 
-    this.isLoadingPet.set(true);
-    this.adminRepository.uploadPet(file).subscribe({
+    // F00 T14d (spec-ui §11 D17 fila 16): siempre se confirma, también sin PET previo, porque
+    // cambia en el acto la normativa del asistente para todos los roles.
+    this.confirmation
+      .confirm({
+        kind: 'peligro',
+        heading: 'Reemplazar el PET del asistente',
+        consequence:
+          'El asistente usará esta normativa desde ahora, para todos los roles; el PET anterior no se guarda.',
+        summary: [
+          { label: 'PET actual', value: this.petFileName() },
+          { label: 'Archivo nuevo', value: file.name },
+        ],
+        confirmLabel: 'Subir PET',
+        action: () => {
+          this.isLoadingPet.set(true);
+          return this.adminRepository.uploadPet(file);
+        },
+      })
+      .subscribe({
       next: (res) => {
         this.isLoadingPet.set(false);
         this.selectedFile.set(null);

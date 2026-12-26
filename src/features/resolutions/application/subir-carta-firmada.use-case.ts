@@ -45,6 +45,9 @@ export function validarArchivoCarta(archivo: Pick<File, 'name' | 'type' | 'size'
 }
 
 /** Ayuda de validación de las solicitudes. Devuelve el mensaje o null. */
+/** Reemplazar la carta vigente exige un motivo (la pantalla lo avisa antes de confirmar, F00 T14d). */
+export const MENSAJE_MOTIVO_REEMPLAZO = 'Debe indicar el motivo del reemplazo de la carta vigente.';
+
 export function validarSolicitudesCarta(
   resultado: ResultadoPleno | null,
   cantidad: number,
@@ -72,7 +75,7 @@ export class SubirCartaFirmadaUseCase {
       const motivo = (entrada.motivoReemplazo ?? '').trim();
       if (entrada.hayCartaVigente && motivo === '') {
         return throwError(
-          () => new ValidacionResolucionError('Debe indicar el motivo del reemplazo de la carta vigente.'),
+          () => new ValidacionResolucionError(MENSAJE_MOTIVO_REEMPLAZO),
         );
       }
 

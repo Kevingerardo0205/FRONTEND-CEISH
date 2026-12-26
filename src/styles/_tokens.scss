@@ -26,6 +26,10 @@
   --tone-gris-bg: #f1f5f9;
   --tone-gris-fg: #334155;
 
+  // Peligro (F00 T14d, spec-ui §3 y §11 D19): botón principal de la variante `peligro` y su hover
+  --c-danger: #991b1b;
+  --c-danger-dark: #7f1d1d;
+
   // Tipografía
   --font-content: 'Roboto', sans-serif;
   --font-menu: 'Outfit', sans-serif;

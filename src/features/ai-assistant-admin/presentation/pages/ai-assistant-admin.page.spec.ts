@@ -5,6 +5,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { AiAssistantAdminPage } from './ai-assistant-admin.page';
 import { IAiAssistantAdminRepositoryPort } from '@domain/ports/IAiAssistantAdminRepositoryPort';
 import { AiAssistantSharedService } from '@shared/components/ai-assistant/ai-assistant-shared.service';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 
 describe('AiAssistantAdminPage', () => {
   let component: AiAssistantAdminPage;
@@ -74,11 +75,65 @@ describe('AiAssistantAdminPage', () => {
 
     component.selectedFile.set(dummyFile);
     component.uploadPdf();
+    TestBed.inject(ConfirmationService).accept();
 
     expect(mockAdminRepo.uploadPet).toHaveBeenCalledWith(dummyFile);
     expect(component.petFileName()).toBe('Nuevo_PET.pdf');
     expect(sharedService.clearChat).toHaveBeenCalled();
     expect(mockSnackBar.open).toHaveBeenCalled();
+  });
+
+  describe('confirmación del PET (F00 T14d, spec-ui §11 D17 fila 16)', () => {
+    const nuevo = () => new File(['zz'], 'zz-test-pet.pdf', { type: 'application/pdf' });
+
+    it('«Subir y Procesar PET» abre la confirmación «peligro» con el PET actual y el nuevo, sin subir', () => {
+      component.selectedFile.set(nuevo());
+
+      component.uploadPdf();
+
+      expect(TestBed.inject(ConfirmationService).current()).toEqual(
+        jasmine.objectContaining({
+          kind: 'peligro',
+          heading: 'Reemplazar el PET del asistente',
+          consequence:
+            'El asistente usará esta normativa desde ahora, para todos los roles; el PET anterior no se guarda.',
+          confirmLabel: 'Subir PET',
+          summary: [
+            { label: 'PET actual', value: 'Reglamento_PET_2026.pdf' },
+            { label: 'Archivo nuevo', value: 'zz-test-pet.pdf' },
+          ],
+        }),
+      );
+      expect(mockAdminRepo.uploadPet).not.toHaveBeenCalled();
+      expect(component.isLoadingPet()).toBeFalse();
+      TestBed.inject(ConfirmationService).cancel();
+    });
+
+    it('Cancelar no sube, no limpia el chat y conserva el archivo elegido', () => {
+      component.selectedFile.set(nuevo());
+
+      component.uploadPdf();
+      TestBed.inject(ConfirmationService).cancel();
+
+      expect(mockAdminRepo.uploadPet).not.toHaveBeenCalled();
+      expect(sharedService.clearChat).not.toHaveBeenCalled();
+      expect(component.selectedFile()?.name).toBe('zz-test-pet.pdf');
+      expect(component.petFileName()).toBe('Reglamento_PET_2026.pdf');
+    });
+
+    // El par vacío «PET actual» lo descarta ConfirmationBodyComponent al dibujar (su propio spec).
+    it('sin PET previo también confirma antes de subir', () => {
+      component.petFileName.set('');
+      component.selectedFile.set(nuevo());
+
+      component.uploadPdf();
+
+      expect(TestBed.inject(ConfirmationService).current()?.heading).toBe(
+        'Reemplazar el PET del asistente',
+      );
+      expect(mockAdminRepo.uploadPet).not.toHaveBeenCalled();
+      TestBed.inject(ConfirmationService).cancel();
+    });
   });
 
   it('should save roles configuration successfully', () => {

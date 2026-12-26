@@ -25,6 +25,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatDividerModule } from '@angular/material/divider';
 
 import { ProtocolCodePipe } from '@shared/pipes/protocol-code.pipe';
+import { ConfirmationService } from '@shared/ui/confirmation/confirmation.service';
 import { LoadEvaluationConsolidationUseCase } from '../../../application/load-evaluation-consolidation.use-case';
 import { EmitConsolidatedResolutionUseCase } from '../../../application/emit-consolidated-resolution.use-case';
 import { DownloadEvaluationDocumentUseCase } from '../../../application/download-evaluation-document.use-case';
@@ -729,6 +730,7 @@ export class EvaluationConsolidationPage implements OnInit {
   private downloadEvalDoc = inject(DownloadEvaluationDocumentUseCase);
   private loadProtocolById = inject(LoadProtocolByIdUseCase);
   private destroyRef = inject(DestroyRef);
+  private confirmation = inject(ConfirmationService);
   private resolucionContexto = inject(IResolucionContextoPort);
 
   /** EP7: si la etapa Resolución gestiona el protocolo, la resolución se hace desde ella (flujo viejo oculto). */
@@ -803,17 +805,33 @@ export class EvaluationConsolidationPage implements OnInit {
       return;
     }
     if (this.form.valid) {
-      this.isSubmitting.set(true);
       const formValue = this.form.value;
+      const file = this.selectedFile() ?? undefined;
 
-      this.emitResolution
-        .execute({
-          protocolId: Number(this.protocolId),
-          validityYears: Number(formValue.validityYears),
-          followUpPeriodDays: Number(formValue.followUpPeriodDays),
-          observations: formValue.observations,
-          file: this.selectedFile() ?? undefined,
+      // F00 T14d (spec-ui §11 D17 fila 10): la resolución se emite al confirmar.
+      this.confirmation
+        .confirm({
+          kind: 'decision',
+          heading: 'Emitir la resolución',
+          consequence:
+            'La resolución quedará emitida con el resultado consolidado y no se podrá modificar.',
+          summary: [
+            { label: 'Código', value: this.protocol()?.code },
+            { label: 'Archivo', value: file?.name },
+          ],
+          confirmLabel: 'Emitir resolución',
+          action: () => {
+            this.isSubmitting.set(true);
+            return this.emitResolution.execute({
+              protocolId: Number(this.protocolId),
+              validityYears: Number(formValue.validityYears),
+              followUpPeriodDays: Number(formValue.followUpPeriodDays),
+              observations: formValue.observations,
+              file,
+            });
+          },
         })
+        .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: () => {
             this.snackBar.open('✅ Dictamen emitido y notificado con éxito', 'Cerrar', {
