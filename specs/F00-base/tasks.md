@@ -25,7 +25,7 @@ Cada tarea: un commit pequeño, `npm test` en verde, `npm run lint` sin adverten
 | T13d | presentation + app | Rutas nuevas bajo el AppShell (`/pendientes`, `/protocolos`, `/convocatorias`, `/reportes`, `/configuracion`) con lazy loading, redirects desde `/dashboard/...` donde haya equivalente y `RoleGuard` que redirige al inicio del rol activo | src/app/app.routes.ts, features/shell/presentation/app-shell/* + spec | Criterio 4 de spec-ui | Hecho (9a738e3 T13d-0, 52aabb3 T13d-1, fe4058b T13d-2, 88e1ff8 T13d-3 un solo AppShell, T13d-4 403 del login y OTP; 699 pruebas; mutaciones M0–M17, N1–N3 y K1–K5 detectadas, ver auditorías T13d, T13d-3 y T13d-4; decisiones D9–D15 en spec-ui §2 y §7) |
 | T14 | — | Retirar solo lo que quede sin uso tras F00b (DashboardPage, sidebar, menu-ui.config.ts, permissions.directive.ts y dashboard-routing.module.ts, con sus pruebas, cuando ningún rol los use) | — | No quedan imports de código retirado; build y pruebas en verde. `DashboardPage`, el `sidebar` y `menu-ui.config.ts` siguen vivos para PRESIDENTE, EVALUADOR e INVESTIGADOR. Tras T13d-3: el padre `dashboard` con `DashboardPage` (`DASHBOARD_ROUTES`) se retira cuando ningún rol lo use; el hijo `dashboard` del AppShell (`SECRETARIA_DASHBOARD_ROUTES`), cuando F01–F08 muevan las pantallas de la Secretaría a sus rutas nuevas; el padre de respaldo sin layout de `app.routes.ts`, junto con `DashboardPage`; la rama `SECRETARIA` de `DashboardHomePage`, cuando `/pendientes` tenga su pantalla de F01. También van aquí `SHELL_PROVIDERS` vacío y el cambio de nombre de `auth-session-roles.adapter.ts` | Parcial (04/11/2026, rama `chore/t14-retiro-parcial`): retirados `shared/directives/permissions.directive.ts`, `dashboard/presentation/dashboard-routing.module.ts` y `features/shell/shell.providers.ts` (0 usos; ninguno tenía spec propio salvo `shell.providers.spec.ts`, cuyas 4 pruebas comprueban `appConfig` y se movieron a `src/app/app.config.shell.spec.ts` sin las aserciones sobre `SHELL_PROVIDERS`); `auth-session-roles.adapter.ts` → `auth-session.adapter.ts` (en `eslint.config.js` solo cambió la ruta de la excepción). 699 pruebas (sin cambio), lint 75 avisos (el aviso `no-explicit-any` era de `permissions.directive.ts`). Sigue pendiente lo que depende de `DashboardPage` y de F01 |
 | T14b | docs | Regla de uso de StatusChip con ProtocolUI (no había duplicado) | specs/F00-base/plan.md (§8, §9, §10) | Regla escrita en plan §9; ningún mapeo estado→texto ni estado→tono fuera de ProtocolUI | Hecho (6bae87e) |
-| T14d | presentation | Confirmación de acciones irreversibles: `ConfirmationService`, variantes y estado «enviando» de `Dialog`, cableado en los 15 puntos irreversibles de spec-ui §11 D17 (v0.13) más pronunciamiento y revocar acceso, retiro de `ConfirmDialogComponent`, `NotificationService.confirm()` y `user-list`, y corrección de la prueba de foco. Partes T14d-0 a T14d-4 en «Confirmación de acciones irreversibles» | spec-ui §11, plan §2 (T14d) | Criterios 14 a 21 de spec-ui; ningún punto irreversible de D17 sin confirmación | Spec (25/12/2026) |
+| T14d | presentation | Confirmación de acciones irreversibles: `ConfirmationService`, variantes y estado «enviando» de `Dialog`, cableado en los 15 puntos irreversibles de spec-ui §11 D17 (v0.13) más pronunciamiento y revocar acceso, retiro de `ConfirmDialogComponent`, `NotificationService.confirm()` y `user-list`, y corrección de la prueba de foco. Partes T14d-0 a T14d-4 en «Confirmación de acciones irreversibles» | spec-ui §11, plan §2 (T14d) | Criterios 14 a 21 de spec-ui; ningún punto irreversible de D17 sin confirmación | Hecho en la rama (25/12/2026), ver «Resultados de T14d» |
 | T14e | presentation | `UndoToast` con Deshacer en las acciones reversibles de spec-ui §11 D17 (hoy: aprobar o rechazar un documento del checklist, `protocol-validation-detail.page.ts:1150`; sin prioridad, reenviar la invitación de un usuario, `user-management.page.ts:334`, spec-ui v0.13). **Registrada en T14d, sin implementar**; necesita un Paso 0 propio (¿hay una acción inversa en el backend o basta con volver a validar con la acción contraria?) | spec-ui §6.2 y §11 D17 | Criterio 5 de spec-ui en ese punto | Por hacer |
 | T15 | arquitectura | Regla o prueba de capas (presentation sin HttpClient ni infrastructure; domain sin @angular), con la única excepción de plan §2 | eslint no-restricted-imports o spec | Romper la regla hace fallar el lint o la prueba | Hecho (1eb90e8) |
 | T16 | — | Revisión final: build prod, pruebas, lint, visto bueno contra el canvas | — | Capturas del AppShell y StageBar comparadas con el diseño | Pendiente |
@@ -141,11 +141,11 @@ Rama: `feat/f00-t14d-confirmacion` (desde `dev` `150d80e`). Spec: spec-ui §11 (
 
 | # | Tarea | Archivos | Terminado cuando… | Estado |
 |---|---|---|---|---|
-| T14d-0 | Investigar y corregir la prueba intermitente de foco de `Dialog` (D24), **antes** de cambiar el componente | `src/shared/ui/dialog/dialog.component.spec.ts` (y lo que la evidencia señale) | Ver «T14d-0: cómo se investiga». Criterio 21 | Por hacer |
-| T14d-1 | La pieza: `tone`, `busy` y `busyLabel` en `Dialog`; `ConfirmationService`, `ConfirmationHost` y `ConfirmationBody`; tokens `--c-danger`; anfitrión en `AppComponent` | `src/shared/ui/{dialog,confirmation}/*`, `src/styles/_tokens.scss`, `src/app/app.component.ts` + specs | Criterios 15 a 19 con pruebas en `shared/ui`; mutaciones M1 a M8 detectadas | Por hacer |
-| T14d-2 | Cablear los puntos del investigador y del evaluador: D17 filas 1, 2, 3, 4, 12, 13 y 14 | `nuevo-protocolo`, `protocol-validation-detail` (subsanación), `follow-up-stage`, `renewal-stage`, `evaluation-form`, `peer-risk-assessment`, `follow-up-reports` + specs | Criterio 14 en cada punto; mutación «llamar al caso de uso sin confirmar» detectada en cada uno | Por hacer |
-| T14d-3 | Cablear los puntos de la Secretaría y de quien asigna: D17 filas 6 a 11, 15 y 16, y pasar el pronunciamiento al servicio | `protocol-validation-detail` (finalizar), `peer-assignment-form`, `calls-management` (convocatoria y pronunciamiento), `resolution-stage` (las dos ramas), `evaluation-consolidation`, `resolution-generator`, `template-management`, `ai-assistant-admin` + specs | Criterio 14 en cada punto; sin `app-dialog` ni signal de pendiente en `resolution-stage` y `calls-management` | Por hacer |
-| T14d-4 | Revocar acceso al servicio; dos pasos con `busy` y `ConfirmationBody` (D22); retirar `ConfirmDialogComponent`, `NotificationService.confirm()` y `user-list` (D23) | `user-management.page.ts`, `otorgar-prorroga.dialog.ts`, `editar-parametro.dialog.ts`, `notification.service.ts` + specs; se borran `confirm-dialog.component.ts` y `user-list.component.ts` | Criterio 20 con la salida de `git grep` pegada antes y después de borrar; build de producción en verde | Por hacer |
+| T14d-0 | Investigar y corregir la prueba intermitente de foco de `Dialog` (D24), **antes** de cambiar el componente | `src/shared/ui/dialog/dialog.component.spec.ts` (y lo que la evidencia señale) | Ver «T14d-0: cómo se investiga». Criterio 21 | Hecho (`261787d`) |
+| T14d-1 | La pieza: `tone`, `busy` y `busyLabel` en `Dialog`; `ConfirmationService`, `ConfirmationHost` y `ConfirmationBody`; tokens `--c-danger`; anfitrión en `AppComponent` | `src/shared/ui/{dialog,confirmation}/*`, `src/styles/_tokens.scss`, `src/app/app.component.ts` + specs | Criterios 15 a 19 con pruebas en `shared/ui`; mutaciones M1 a M8 detectadas | Hecho (`71920d1`) |
+| T14d-2 | Cablear los puntos del investigador y del evaluador: D17 filas 1, 2, 3, 4, 12, 13 y 14 | `nuevo-protocolo`, `protocol-validation-detail` (subsanación), `follow-up-stage`, `renewal-stage`, `evaluation-form`, `peer-risk-assessment`, `follow-up-reports` + specs | Criterio 14 en cada punto; mutación «llamar al caso de uso sin confirmar» detectada en cada uno | Hecho (`8f3a753`) |
+| T14d-3 | Cablear los puntos de la Secretaría y de quien asigna: D17 filas 6 a 11, 15 y 16, y pasar el pronunciamiento al servicio | `protocol-validation-detail` (finalizar), `peer-assignment-form`, `calls-management` (convocatoria y pronunciamiento), `resolution-stage` (las dos ramas), `evaluation-consolidation`, `resolution-generator`, `template-management`, `ai-assistant-admin` + specs | Criterio 14 en cada punto; sin `app-dialog` ni signal de pendiente en `resolution-stage` y `calls-management` | Hecho (`17248e9` spec 0.14, `62fb99c`) |
+| T14d-4 | Revocar acceso al servicio; dos pasos con `busy` y `ConfirmationBody` (D22); retirar `ConfirmDialogComponent`, `NotificationService.confirm()` y `user-list` (D23) | `user-management.page.ts`, `otorgar-prorroga.dialog.ts`, `editar-parametro.dialog.ts`, `notification.service.ts` + specs; se borran `confirm-dialog.component.ts` y `user-list.component.ts` | Criterio 20 con la salida de `git grep` pegada antes y después de borrar; build de producción en verde | Hecho (`4efdb81`) |
 
 **T14d-0: cómo se investiga (D24).**
 1. Corridas completas con la semilla de Jasmine a la vista: una configuración de Karma temporal en `%TEMP%` (no se commitea) con `client.jasmine.random: true` y un reportero que imprima la semilla, pasada con `--karma-config`. Al menos 5 corridas; se anotan la semilla y las pruebas que fallan en cada una.
@@ -172,6 +172,90 @@ Rama: `feat/f00-t14d-confirmacion` (desde `dev` `150d80e`). Spec: spec-ui §11 (
 En T14d-2 y T14d-3, la mutación de cada punto es el código anterior: llamar al caso de uso directo, sin `confirm()`. En T14d-4: volver a abrir `ConfirmDialogComponent` en revocar acceso, y volver a simular el envío con `confirmDisabled` en los dos pasos.
 
 **Clasificadas en la revisión de la spec (25/12/2026, v0.13):** subir el PET del asistente IA es irreversible y entra en T14d-3 (D17 fila 16); reenviar la invitación de un usuario es reversible y pasa a T14e, sin prioridad. `PeerRiskAssessmentFormComponent` (`evaluations/presentation/components/peer-risk-assessment-form/`) no lo abre ningún archivo; su retiro no es parte de T14d.
+
+### Resultados de T14d (25/12/2026)
+
+Commits de la rama, en orden: `8d0f75d` (spec 0.12), `def0fc5` (spec 0.13), `261787d` (T14d-0), `71920d1` (T14d-1), `8f3a753` (T14d-2), `17248e9` (spec 0.14, carta firmada 9a/9b/9c), `62fb99c` (T14d-3), `4efdb81` (T14d-4). Línea base en `dev` `150d80e`: `tsc` app y spec exit 0; `npx eslint "src/**/*.ts"`: 0 errores, 64 avisos.
+
+**T14d-0 (D24).** Corridas completas con semilla fija (configuración de Karma temporal fuera del repositorio, `client.jasmine.seed`): 10101, 20202 y 30303 con 2256 SUCCESS; 40404 y 50505 con 2 FAILED. Al repetir: 40404 dio 2 / 1 (solo el ⓘ) / 2 FAILED, y 10101 dio 2 / 2 FAILED. La misma semilla pasa y falla, así que no depende del orden (H1 descartada). Diagnóstico con registro temporal: cuando pasa, `document.hasFocus()` es `true`; cuando falla es `false` y el foco queda en el `cdk-focus-trap-anchor`. **Causa:** Chrome no dispara `focus` en un elemento si su ventana no tiene el foco del sistema, y entonces el ancla del CDK no redirige el foco. **Corrección:** `focusAnchor()` de la prueba despacha el `FocusEvent('focus')`; con `hasFocus() === false`, la prueba de `Dialog` pasa. Criterio 21: 5 corridas completas seguidas con `npx ng test --watch=false`: 1 FAILED (ⓘ), 1 FAILED (ⓘ), 2256 SUCCESS, 2256 SUCCESS, 1 FAILED (ⓘ); la prueba de `Dialog` pasó en las 5. Mutación: el código anterior (sin `focusAnchor`) falla cuando la ventana no tiene el foco (diag-b, diag-c); no se puede forzar a voluntad, porque depende del foco de la ventana. El ⓘ de `nuevo-protocolo.page.spec.ts` («con el teclado: enfocar el ⓘ lo abre…») tiene la misma causa (`FocusMonitor` depende del evento `focus`): se anota y no se corrige en T14d.
+
+**T14d-1.** `shared/ui`: TOTAL 150 SUCCESS. Mutaciones (todas detectadas):
+
+| # | Qué se rompió | TOTAL |
+|---|---|---|
+| M1 | `accept()` sin la guarda de «en curso» | 1 FAILED, 149 SUCCESS |
+| M2a | `Dialog` cierra con Esc o Cancelar estando `busy` | 3 FAILED, 147 SUCCESS |
+| M2b | `cancel()` del servicio sin la guarda de «en curso» | 1 FAILED, 149 SUCCESS |
+| M3 | `cancel()` llama a `accept()` | 4 FAILED, 146 SUCCESS |
+| M4 | No cerrar en `NavigationStart` | 1 FAILED, 149 SUCCESS |
+| M5 | Abrir una segunda confirmación encima | 1 FAILED, 149 SUCCESS |
+| M6a | `peligro` con el ícono `send` | 1 FAILED, 149 SUCCESS |
+| M6b | Botón de `peligro` con `--c-primary` | 1 FAILED, 149 SUCCESS |
+| M7 | Mostrar los pares sin valor | 3 FAILED, 147 SUCCESS |
+| M8 | Cerrar al pulsar el botón principal, antes de terminar la acción | 3 FAILED, 147 SUCCESS |
+
+M6b, M7 y M8 se repitieron después de corregir la reversión de M6b; la tabla da la segunda medición (la primera dio 4 FAILED en M7 y M8).
+
+**T14d-2** (D17 filas 1 a 4 y 12 a 14). Mutación de cada punto: el código anterior, que llamaba al caso de uso sin confirmar.
+
+| Punto | Pruebas que fallan | TOTAL |
+|---|---|---|
+| 1 `nuevo-protocolo` | «Enviar abre la confirmación «envio»…»; «Cancelar no envía y deja el paso 3 como estaba» | 2 FAILED, 123 SUCCESS |
+| 2 `protocol-validation-detail` (subsanación) | «Enviar subsanación abre la confirmación «envio»…»; «Cancelar no envía» | 2 FAILED, 44 SUCCESS |
+| 3 `follow-up-stage` | «elegir el archivo abre la confirmación «envio»…»; «Cancelar no sube el informe…»; «un archivo que no es PDF muestra el error en la tarjeta sin abrir la confirmación» | 3 FAILED, 14 SUCCESS |
+| 4 `renewal-stage` | «Enviar solicitud abre la confirmación «envio»…»; «Cancelar no envía, deja el archivo elegido…» | 2 FAILED, 21 SUCCESS |
+| 12 `evaluation-form` | «Enviar abre la confirmación «envio»…»; «Cancelar no envía» | 2 FAILED, 2 SUCCESS |
+| 13 `peer-risk-assessment` | «Enviar abre la confirmación «decision»…»; «Cancelar no sube el informe ni envía la propuesta» | 2 FAILED, 2 SUCCESS |
+| 14 `follow-up-reports` | «Entregar revisión abre la confirmación «envio»…»; «Cancelar no entrega…» | 2 FAILED, 16 SUCCESS |
+
+Verificación del paso: `tsc` exit 0; `eslint` 0 errores (los avisos son los mismos que en `dev`); suites tocadas juntas, 718 SUCCESS.
+
+**T14d-3** (D17 filas 6 a 11, 15, 16 y pronunciamiento). Para el 8 y el 9 se reprodujo solo el cambio de cada uno, porque comparten archivo o la versión anterior no compila con la prueba nueva; para los demás, el archivo completo de la versión anterior.
+
+| Mutación | Qué se rompió | TOTAL |
+|---|---|---|
+| 6 | Finalizar la revisión sin confirmar | 2 FAILED, 46 SUCCESS |
+| 7 | Asignar evaluadores sin confirmar | 2 FAILED, 52 SUCCESS |
+| 8 | Crear la sesión sin confirmar | 2 FAILED, 53 SUCCESS |
+| Pronunciamiento | `calls-management` anterior, con su `app-dialog` propio (revierte también el 8) | 5 FAILED, 50 SUCCESS |
+| 9b | Registrar la carta sin solicitudes sin confirmar | 3 FAILED, 42 SUCCESS |
+| 9m | Sin el aviso previo del motivo de reemplazo | 1 FAILED, 44 SUCCESS |
+| 10 | Emitir la resolución sin confirmar | 2 FAILED, 9 SUCCESS |
+| 11 | Generar y enviar la resolución sin confirmar | 2 FAILED, 9 SUCCESS |
+| 15 | Reemplazar el archivo del formato sin confirmar | 2 FAILED, 33 SUCCESS |
+| 16 | Subir el PET sin confirmar | 3 FAILED, 5 SUCCESS |
+
+La prueba «cancelar el diálogo no envía nada» del pronunciamiento no falla con el código anterior: ese código tampoco enviaba al cancelar. Verificación del paso: `tsc` exit 0; `eslint` 0 errores (avisos iguales a `dev`); suites tocadas juntas, 1058 SUCCESS.
+
+**T14d-4.** Criterio 20, `git grep -n -e ConfirmDialogComponent -e confirm-dialog.component.ts -e NotificationService.confirm -e UserListComponent -e app-user-list -e ConfirmDialogData -- src`. Antes de borrar, 12 líneas: `user-list.component.ts` (2), `notification.service.spec.ts` (2), `notification.service.ts` (4) y `confirm-dialog.component.ts` (4). Después de borrar, 0 líneas (exit 1). Todos los `.confirm({` que quedan en `src` son de `this.confirmation` (`ConfirmationService`). `src/styles/confirm-dialog.component.scss` se queda, porque lo usa `conflict-dialog`.
+
+| Mutación | Qué se rompió | Pruebas que fallan | TOTAL |
+|---|---|---|---|
+| M-R | `user-management` anterior, que revoca con `ConfirmDialogComponent` (se restauró también el componente) | «abre la confirmación «peligro» con Nombre y Roles…»; «Revocar acceso: revoca, avisa y recarga la lista»; «Mantener (cancelar) no revoca nada» | 3 FAILED, 9 SUCCESS |
+| M-P | `otorgar-prorroga.dialog` anterior, que simula el envío con `confirmDisabled` | «el paso «confirmar» usa app-confirmation-body…»; «sin motivo no hay lista de pares»; «mientras otorga: aria-busy…» | 3 FAILED, 4 SUCCESS |
+| M-E | `editar-parametro.dialog` anterior, igual | «el paso «confirmar» usa app-confirmation-body…»; «mientras guarda: aria-busy…» | 2 FAILED, 7 SUCCESS |
+
+**Verificación final** (sobre `4efdb81`):
+- `npx tsc -p tsconfig.app.json --noEmit` y `npx tsc -p tsconfig.spec.json --noEmit`: exit 0, dos veces.
+- `npx eslint` sobre los 27 archivos `.ts` (sin pruebas) que cambia la rama: 0 errores y 5 avisos, los mismos que en `dev` archivo por archivo. `npx eslint "src/**/*.ts"`: 0 errores, 64 avisos, igual que la línea base.
+- `npx ng test --watch=false`, tres corridas:
+  - 2338 SUCCESS;
+  - 1 FAILED, 2337 SUCCESS;
+  - 1 FAILED, 2337 SUCCESS.
+
+  La prueba que falla en la segunda y la tercera es el ⓘ de `nuevo-protocolo` (la nota de T14d-0). Ya fallaba de forma intermitente en la línea base sobre `dev` `150d80e`. Su código no cambia en la rama, y sola pasa en 3 de 3 corridas (125 SUCCESS). La prueba de `Dialog` pasó en las tres.
+- `npx ng build --configuration production`: exit 0, dos veces; total inicial de 826.28 kB. Los únicos avisos son los de módulos no ESM de `canvg`/`core-js`, una dependencia externa.
+
+**Desvíos y notas** (aprobados en la revisión de cada paso):
+- T14d-1: la tabla de variantes vive en `dialog/dialog-tone.ts` y no en `confirmation.types.ts`, para que `Dialog` no dependa de `confirmation`.
+- T14d-2: el resumen de la subsanación muestra Código y Título en lugar de «Documentos corregidos»; el de la renovación muestra solo Archivo.
+- T14d-3, punto 10: el resumen no tiene «Resultado», porque la consolidación no tiene un resultado único (D21: el par no se agrega).
+- T14d-3, punto 16: el título dice «Reemplazar el PET del asistente» también sin PET previo; en ese caso no aparece el par vacío «PET actual».
+- T14d-3, punto 15: «Archivo actual» muestra solo el nombre del archivo, no la ruta interna.
+- T14d-3, punto 9: el motivo de reemplazo vacío se avisa antes de abrir la confirmación, con `MENSAJE_MOTIVO_REEMPLAZO`, que ahora exporta `subir-carta-firmada.use-case.ts`. Antes lo rechazaba el caso de uso después de pulsar.
+- T14d-3, pruebas: el `Router` simulado del bloque «ErrorInterceptor real» de `resolution-stage` recibe `events`, porque el servicio cierra la confirmación al navegar. En `calls-management`, la fecha esperada se calcula con `fechaHoraEcuador`, para que la prueba no dependa de la zona horaria.
+- T14d-4, revocar el acceso: Cancelar dice «Mantener», como antes (D21 no fija el texto de Cancelar para esta fila). Si la revocación falla, la confirmación se cierra sin aviso, igual que antes: el código anterior tampoco manejaba el error.
+- T14d-4, dos pasos (D22): los botones siguen diciendo «Aceptar» y «Confirmar»; el estado enviando dice «Guardando…», el texto de antes. El párrafo de consecuencia es la pregunta que ya mostraban («¿Otorgar una prórroga de N días para …?», «¿Cambiar … de A a B?»). Los pares son Motivo (prórroga) y Alcance (parámetro). El error del servidor se sigue mostrando dentro del diálogo, porque son componentes de su pantalla y no pasan por el servicio.
 
 ## Calidad
 
